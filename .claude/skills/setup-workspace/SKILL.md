@@ -221,7 +221,7 @@ Note the ordering for a workspace whose deployed `setup-workspace` scripts preda
    - Skip entirely?
 4. **Apply chosen changes:** re-run `sync.py` with `--apply-all` or `--apply <relpath>...`. The script copies source-version files to the workspace and prints what was applied. If a `feedback_*.md` starter landed, also surface the hint so the user can manually add the index line to their `MEMORY.md`.
 5. **Print summary:** what was applied, what was kept, what remains as `local-only` or starter `divergent` (so the user knows their custom additions are preserved).
-6. **Shell launcher.** `sync.py` regenerates `<workspace>/shell/memnyx.sh` from the (possibly updated) template automatically on every apply — a derived artifact, no separate step. Only if the profile's managed block is missing (or the user asks) do you offer `launcher.py --wire-profile` (consent-gated, exactly as in init). Never edit the profile without consent.
+6. **Shell launcher.** `sync.py` regenerates `<workspace>/shell/memnyx.sh` from the (possibly updated) template automatically on every apply — a derived artifact, no separate step. When that changed the file, tell the user that terminals already open keep the old `mmn` (a shell reads the file only when it starts) until they open a new one or source their profile; name the profile file. Only if the profile's managed block is missing (or the user asks) do you offer `launcher.py --wire-profile` (consent-gated, exactly as in init). Never edit the profile without consent.
 
 ### Implementation
 
