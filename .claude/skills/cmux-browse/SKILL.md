@@ -100,8 +100,8 @@ after snapshotting, or address fields by `[name=...]`.
 B set-input-files --selector 'input[type=file]' --file /path/a.jpg --file /path/b.jpg   # up to 128 files, 32 MiB
 B set-input-files --selector 'input[type=file]' --clear
 ```
-Verified 2026-11-17 on Facebook Marketplace's photo input: four JPEGs in one call, thumbnails
-rendered, and the published listing carried the photos. Many sites give the input no `name` or id: tag
+Verified on a real listing form's photo input: four JPEGs in one call, thumbnails rendered,
+and the published listing carried the photos. Many sites give the input no `name` or id: tag
 it first with `B eval 'document.querySelector("input[type=file]").setAttribute("data-cc","photos")'`
 and select on `[data-cc=photos]` (an input accepting images and one accepting video can sit side by
 side; pick by its `accept` value). Not yet tried on strict ATS uploaders: after attaching, confirm with
