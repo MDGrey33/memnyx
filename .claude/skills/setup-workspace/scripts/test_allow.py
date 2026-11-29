@@ -178,7 +178,10 @@ def test_source_without_settings_changes_nothing(tmp_path):
 def test_the_shipped_retired_list_is_well_formed():
     """Every group in this repo's retired list has entries and a reason, so none is
     silently dropped by the reader."""
-    raw = json.loads((SCRIPTS_DIR.parents[2] / "settings.retired.json").read_text())
+    path = SCRIPTS_DIR.parents[2] / "settings.retired.json"
+    if not path.is_file():
+        pytest.skip("not a Memnyx source checkout (the retired list is not deployed)")
+    raw = json.loads(path.read_text())
     assert raw["allow"], "empty retired list"
     for group in raw["allow"]:
         assert group["entries"] and all(isinstance(e, str) for e in group["entries"])
@@ -233,7 +236,7 @@ def test_a_sync_from_an_older_source_does_not_forget_what_was_offered(tmp_path):
     assert allow_of(ws) == [A]
 
 
-@pytest.mark.parametrize("record_text", ["<<<<<<< HEAD\n", '{"allow": "x"}', "[]"])
+@pytest.mark.parametrize("record_text", ["<<<<<<< HEAD\n", '{"allow": "x"}', "[]", '{"allow": [null]}'])
 def test_an_unreadable_record_stops_the_step(tmp_path, record_text):
     src = make_source(tmp_path, [A, B])
     ws = make_ws(tmp_path, {"permissions": {"allow": [A]}})
@@ -263,6 +266,8 @@ def test_a_repeated_shipped_entry_is_added_once(tmp_path):
 def test_no_retired_entry_is_still_shipped():
     """The repo's own lists agree: an entry is retired only once settings.json drops it."""
     repo = SCRIPTS_DIR.parents[3]
+    if not (repo / _allow.RETIRED_REL).is_file():
+        pytest.skip("not a Memnyx source checkout (the retired list is not deployed)")
     shipped = _allow.shipped_allow(repo)
     still = [e for e, _ in _allow.retired_entries(repo) if e in shipped]
     assert shipped and not still, still
@@ -274,3 +279,33 @@ def test_init_dry_run_on_a_new_workspace_adds_nothing(tmp_path):
     out = run(tmp_path, src, INIT_REL, "--workspace", str(ws), "--source", str(src), "--dry-run")
     assert "added permission" not in out.stdout
     assert "note: no " not in out.stdout
+
+
+def test_a_retired_entry_shipped_again_is_offered_again(tmp_path):
+    ws = make_ws(tmp_path, {"permissions": {"allow": [A]}}, record=[A, OLD])
+    retiring = make_source(tmp_path / "r1", [A], retired=[{"entries": [OLD], "reason": WHY}])
+    _allow.sync_allow(ws, retiring, apply=True)
+    assert OLD not in record_of(ws)
+    reshipping = make_source(tmp_path / "r2", [A, OLD], retired=[{"entries": [OLD], "reason": WHY}])
+    assert _allow.sync_allow(ws, reshipping, apply=True) == [f"added permission: {OLD}"]
+
+
+def test_a_symlinked_settings_json_is_not_reported_on(tmp_path):
+    src = make_source(tmp_path, [A], retired=[{"entries": [OLD], "reason": WHY}])
+    ws = make_ws(tmp_path, None)
+    target = tmp_path / "shared.json"
+    target.write_text(json.dumps({"permissions": {"allow": [OLD]}}))
+    os.symlink(target, ws / ".claude/settings.json")
+    actions = _allow.sync_allow(ws, src, apply=True)
+    assert not any(a.startswith("you may want to remove") for a in actions)
+
+
+def test_init_dry_run_still_reports_retired_local_entries(tmp_path):
+    src = build_source(tmp_path)
+    ws = tmp_path / "ws"
+    (ws / ".claude").mkdir(parents=True)
+    retired = _allow.retired_entries(src)[0][0]
+    (ws / ".claude/settings.local.json").write_text(json.dumps({"permissions": {"allow": [retired]}}))
+    out = run(tmp_path, src, INIT_REL, "--workspace", str(ws), "--source", str(src), "--dry-run")
+    assert "added permission" not in out.stdout
+    assert "you may want to remove from .claude/settings.local.json" in out.stdout

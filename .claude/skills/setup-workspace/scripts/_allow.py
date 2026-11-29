@@ -85,9 +85,9 @@ def _read_record(workspace: Path) -> tuple[list[str] | None, bool]:
         return None, True
     data = _read_json(path)
     allow = data.get("allow") if isinstance(data, dict) else None
-    if not isinstance(allow, list):
+    if not isinstance(allow, list) or not all(isinstance(e, str) for e in allow):
         return None, False
-    return [e for e in allow if isinstance(e, str)], True
+    return allow, True
 
 
 def _retired_found(workspace: Path, source: Path, shipped: list[str]) -> list[str]:
@@ -95,6 +95,8 @@ def _retired_found(workspace: Path, source: Path, shipped: list[str]) -> list[st
     retired = [(e, r) for e, r in retired_entries(source) if e not in shipped]
     notices = []
     for rel in (SETTINGS_REL, LOCAL_SETTINGS_REL):
+        if (workspace / rel).is_symlink():
+            continue  # not this workspace's file to report on
         allow = _allow_of(_read_json(workspace / rel)) or []
         by_reason: dict[str, list[str]] = {}
         for entry, reason in retired:
@@ -156,7 +158,9 @@ def sync_allow(workspace: Path, source: Path, apply: bool) -> list[str]:
             _write_atomic(path, data)
         # The record only grows: a sync from an older source must not forget an
         # entry a newer one offered, or the next sync would add a removed entry back.
-        offered = list(dict.fromkeys((record or []) + shipped))
+        # A retired entry leaves the record, so a release that ships it again offers it again.
+        retired = {e for e, _ in retired_entries(source)} - set(shipped)
+        offered = [e for e in dict.fromkeys((record or []) + shipped) if e not in retired]
         if offered != record:
             _write_atomic(workspace / RECORD_REL, {
                 "_comment": "Written by /setup-workspace: every allow entry Memnyx has "

@@ -277,11 +277,16 @@ def wire_hooks(created: list, skipped: list) -> None:
 def wire_permissions(source: Path, created: list, skipped: list) -> None:
     """Add the permission entries new in this release to an existing settings.json
     and record what was offered. A freshly copied one already has them all."""
-    if is_dry_run() and not (workspace() / ".claude/settings.json").exists():
-        # A real run copies the source's settings.json first, so nothing would be added.
+    dst = workspace() / ".claude/settings.json"
+    # Same condition as deploy_settings: a real run copies the source's file first,
+    # so a dry run must not report its entries as added.
+    will_copy = (is_dry_run() and (source / ".claude/settings.json").is_file()
+                 and not dst.exists() and not dst.is_symlink())
+    if will_copy:
         skipped.append("settings.json permissions: copied from source, nothing to add")
-        return
     for action in _allow.sync_allow(workspace(), source, apply=not is_dry_run()):
+        if will_copy and action.startswith(("added ", "note: ")):
+            continue
         if action.startswith("added "):
             created.append(f"settings.json: {action}")
         else:
