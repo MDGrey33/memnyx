@@ -10,9 +10,9 @@ with mock.patch("config_util.load_config", return_value={"aws_profile": "p", "aw
     import posture_snapshot as ps  # noqa: E402
 
 UTC = timezone.utc
-SINCE = datetime(2026, 9, 23, 8, 32, tzinfo=UTC)
-OLD = datetime(2026, 9, 1, tzinfo=UTC)
-NEW = datetime(2026, 10, 1, tzinfo=UTC)
+SINCE = datetime(2030, 1, 8, 9, 14, tzinfo=UTC)
+OLD = datetime(2029, 12, 15, tzinfo=UTC)
+NEW = datetime(2030, 1, 15, tzinfo=UTC)
 
 
 def rid(repo, n):
@@ -61,7 +61,7 @@ class Stub:
 
 def run(images, **kw):
     s = Stub(images, **kw)
-    return ps.rebuild_comparison(s, s, SINCE, "20260923")
+    return ps.rebuild_comparison(s, s, SINCE, "20300108")
 
 
 class TestRebuildComparison(unittest.TestCase):

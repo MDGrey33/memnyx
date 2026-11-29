@@ -261,7 +261,7 @@ class TestMarkdown(unittest.TestCase):
 
 class TestCaptureRendering(unittest.TestCase):
     def test_captures_render_with_flagged_repo(self):
-        fs = {"status": "ok", "basis_snapshot": "20260923", "total": 120,
+        fs = {"status": "ok", "basis_snapshot": "20300108", "total": 120,
               "ecr": {"existing_images": 20, "images_existing": 2, "pushed_since": 100, "images_pushed_since": 7}}
         rb = {"status": "ok", "flag_rule": "rule", "totals": {"old_images": 4, "old_ch": 400, "new_images": 2, "new_ch": 600},
               "repos": [{"repo": "ns/a", "flagged": True}, {"repo": "ns/b", "flagged": False}]}
@@ -274,35 +274,35 @@ class TestCaptureRendering(unittest.TestCase):
 
 
 class TestResolveTargets(unittest.TestCase):
-    DATES = ["20260801", "20260826", "20260909", "20260923", "20261007"]
+    DATES = ["20291115", "20291210", "20291224", "20300108", "20300121"]
 
     def test_default_is_previous_plus_30_day_basis(self):
         r = em.resolve_targets(self.DATES)
-        self.assertEqual(r, {"date": "20261007", "pairs": [("20260923", "movement.md"), ("20260826", "movement-vs-20260826.md")]})
+        self.assertEqual(r, {"date": "20300121", "pairs": [("20300108", "movement.md"), ("20291210", "movement-vs-20291210.md")]})
 
     def test_long_basis_is_newest_at_least_30_days_back(self):
-        self.assertEqual(em.long_basis(self.DATES, "20261007"), "20260826")
-        self.assertEqual(em.long_basis(["20260907", "20260908"], "20261007"), "20260907")
-        self.assertIsNone(em.long_basis(["20260908"], "20261007"))
+        self.assertEqual(em.long_basis(self.DATES, "20300121"), "20291210")
+        self.assertEqual(em.long_basis(["20291222", "20291223"], "20300121"), "20291222")
+        self.assertIsNone(em.long_basis(["20291223"], "20300121"))
 
     def test_no_second_file_when_long_basis_is_the_previous(self):
-        r = em.resolve_targets(["20260801", "20261007"])
-        self.assertEqual(r["pairs"], [("20260801", "movement.md")])
+        r = em.resolve_targets(["20291115", "20300121"])
+        self.assertEqual(r["pairs"], [("20291115", "movement.md")])
 
     def test_compare_to_gets_its_own_file(self):
-        self.assertEqual(em.resolve_targets(self.DATES, compare_to="20260801")["pairs"], [("20260801", "movement-vs-20260801.md")])
-        self.assertEqual(em.resolve_targets(self.DATES, compare_to="20260923")["pairs"], [("20260923", "movement.md")])
+        self.assertEqual(em.resolve_targets(self.DATES, compare_to="20291115")["pairs"], [("20291115", "movement-vs-20291115.md")])
+        self.assertEqual(em.resolve_targets(self.DATES, compare_to="20300108")["pairs"], [("20300108", "movement.md")])
 
     def test_errors_and_skips(self):
-        self.assertIn("skip", em.resolve_targets(["20261007"]))
+        self.assertIn("skip", em.resolve_targets(["20300121"]))
         self.assertIn("error", em.resolve_targets([]))
         self.assertIn("error", em.resolve_targets(self.DATES, target="20990101"))
-        self.assertIn("error", em.resolve_targets(self.DATES, target="20260909", compare_to="20260923"))
+        self.assertIn("error", em.resolve_targets(self.DATES, target="20291224", compare_to="20300108"))
         self.assertIn("error", em.resolve_targets(self.DATES, compare_to="20250101"))
 
     def test_older_target(self):
-        r = em.resolve_targets(self.DATES, target="20260909")
-        self.assertEqual(r["pairs"][0], ("20260826", "movement.md"))
+        r = em.resolve_targets(self.DATES, target="20291224")
+        self.assertEqual(r["pairs"][0], ("20291210", "movement.md"))
 
 
 if __name__ == "__main__":

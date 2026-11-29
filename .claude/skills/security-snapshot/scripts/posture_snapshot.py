@@ -137,7 +137,7 @@ def get_coverage_counts(c):
 
 
 def _parse_generated_at(s):
-    """'2026-10-07 15:05 UTC' → aware datetime, or None."""
+    """'2030-01-21 14:37 UTC' → aware datetime, or None."""
     try:
         return datetime.strptime(s, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
@@ -1210,7 +1210,7 @@ def main():
                         help="Run only the first-seen query for --since/--until and print JSON; writes nothing")
     parser.add_argument("--rebuild-only", action="store_true",
                         help="Run only the rebuilt-vs-older image comparison for --since and print JSON; writes nothing")
-    parser.add_argument("--since", help="With --first-seen-only / --rebuild-only: window start, ISO 8601 (e.g. 2026-09-23T08:32Z)")
+    parser.add_argument("--since", help="With --first-seen-only / --rebuild-only: window start, ISO 8601 (e.g. 2030-01-08T09:14Z)")
     parser.add_argument("--until", help="With --first-seen-only: window end, ISO 8601 (default: now)")
     args = parser.parse_args()
 

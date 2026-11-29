@@ -202,7 +202,7 @@ class TestNodeEvidence(unittest.TestCase):
 
 class TestRendering(unittest.TestCase):
     def render(self, curr):
-        return render_movement_markdown(mv.security_movement({"raw": {}}, curr, "20260923", "20261007"))
+        return render_movement_markdown(mv.security_movement({"raw": {}}, curr, "20300108", "20300121"))
 
     def test_levers_and_not_measured_hosts_render(self):
         md = self.render(snap([brow("linux", "ns/a", 300)],
@@ -468,7 +468,7 @@ class SsmStub:
 
     def get_parameter(self, Name):
         self.asked.append(Name)
-        return {"Parameter": {"Value": self.latest, "LastModifiedDate": "2026-10-15T08:00:00+00:00"}}
+        return {"Parameter": {"Value": self.latest, "LastModifiedDate": "2030-01-15T08:00:00+00:00"}}
 
 
 BR = "bottlerocket-aws-k8s-1.36-x86_64-v{}-abc123"
@@ -476,8 +476,8 @@ BR = "bottlerocket-aws-k8s-1.36-x86_64-v{}-abc123"
 
 class TestNodeOs(unittest.TestCase):
     def test_groups_hosts_by_release_and_compares_with_latest(self):
-        ec2 = Ec2Stub(["a"] * 3 + ["b"] + ["w"], {"a": (BR.format("1.66.0"), "2026-09-19T00:00:00Z"),
-                                                 "b": (BR.format("1.67.0"), "2026-10-15T00:00:00Z"),
+        ec2 = Ec2Stub(["a"] * 3 + ["b"] + ["w"], {"a": (BR.format("1.66.0"), "2029-12-19T00:00:00Z"),
+                                                 "b": (BR.format("1.67.0"), "2030-01-15T00:00:00Z"),
                                                  "w": ("Windows_Server-2022", "2026-01-01T00:00:00Z")})
         ssm = SsmStub("1.67.0-8db07cb8")
         r = ps.node_os(ec2, ssm)
@@ -485,7 +485,7 @@ class TestNodeOs(unittest.TestCase):
         self.assertEqual([(x["version"], x["instances"], x["on_latest"]) for x in r["nodes"]],
                          [("1.66.0", 3, False), ("1.67.0", 1, True)])
         self.assertEqual(r["other_instances"], 1)
-        self.assertEqual(r["nodes"][0]["latest_published"], "2026-10-15")
+        self.assertEqual(r["nodes"][0]["latest_published"], "2030-01-15")
         self.assertEqual(ssm.asked, ["/aws/service/bottlerocket/aws-k8s-1.36/x86_64/latest/image_version"])
 
     def test_records_the_architecture_of_hosts_that_are_not_bottlerocket(self):
@@ -509,10 +509,10 @@ class TestNodeOs(unittest.TestCase):
                            "platforms": [{"platform": "BOTTLEROCKET", "findings": 1}]})
         curr["raw"]["node_os"] = {"status": "ok", "other_instances": 1, "nodes": [
             {"os": "BOTTLEROCKET", "k8s": "1.36", "arch": "x86_64", "version": "1.66.0", "instances": 3,
-             "image_created": "2026-09-19", "latest": "1.67.0", "latest_published": "2026-10-15", "on_latest": False}]}
+             "image_created": "2029-12-19", "latest": "1.67.0", "latest_published": "2030-01-15", "on_latest": False}]}
         self.assertEqual(lv.node_evidence(curr)["release"]["behind"], 3)
         md = render_movement_markdown(mv.security_movement({"raw": {}}, curr, "a", "b"))
-        self.assertIn("| BOTTLEROCKET | 1.36 | 1.66.0 | 3 | 1.67.0 | 2026-10-15 | **no** |", md)
+        self.assertIn("| BOTTLEROCKET | 1.36 | 1.66.0 | 3 | 1.67.0 | 2030-01-15 | **no** |", md)
         self.assertIn("1 running instance(s) are on another image", md)
 
 

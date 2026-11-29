@@ -45,10 +45,10 @@ class TestPackageManagers(unittest.TestCase):
 
     def test_previous_map_read_from_basis(self):
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "20260923").mkdir()
-            (Path(d) / "20260923" / "raw.json").write_text(json.dumps(
+            (Path(d) / "20300108").mkdir()
+            (Path(d) / "20300108" / "raw.json").write_text(json.dumps(
                 {"package_managers": [{"package": "a", "manager": "OS"}, {"package": "b", "manager": None}]}))
-            self.assertEqual(ps.previous_package_managers(d, "20260923"), {"a": "OS"})
+            self.assertEqual(ps.previous_package_managers(d, "20300108"), {"a": "OS"})
             self.assertEqual(ps.previous_package_managers(d, "20260101"), {})
             self.assertEqual(ps.previous_package_managers(None, None), {})
 

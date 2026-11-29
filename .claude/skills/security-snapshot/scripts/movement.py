@@ -385,7 +385,7 @@ LAPSE_SOON_DAYS = 14
 
 
 def _capture_time(snap):
-    """The snapshot's own capture time ('2026-11-06 15:05 UTC'). The panel is
+    """The snapshot's own capture time ('2030-01-21 14:37 UTC'). The panel is
     measured from it, never from the clock, so a snapshot reads the same later."""
     try:
         return datetime.strptime(_get(snap, ("raw", "generated_at")) or "", "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)

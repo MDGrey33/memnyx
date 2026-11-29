@@ -15,8 +15,8 @@ with mock.patch("config_util.load_config", return_value={"aws_profile": "p", "aw
     import posture_snapshot as ps  # noqa: E402
 
 UTC = timezone.utc
-SINCE = datetime(2026, 9, 23, 8, 32, tzinfo=UTC)
-UNTIL = datetime(2026, 10, 7, 15, 5, tzinfo=UTC)
+SINCE = datetime(2030, 1, 8, 9, 14, tzinfo=UTC)
+UNTIL = datetime(2030, 1, 21, 14, 37, tzinfo=UTC)
 
 
 def ecr(pushed, pkg="linux-libc-dev", image="img-a", published=None):
@@ -45,11 +45,11 @@ class StubClient:
 
 class TestFirstSeen(unittest.TestCase):
     def test_splits_existing_and_rebuilt_images(self):
-        before = datetime(2026, 9, 7, tzinfo=UTC)
-        after = datetime(2026, 10, 1, tzinfo=UTC)
+        before = datetime(2029, 12, 20, tzinfo=UTC)
+        after = datetime(2030, 1, 15, tzinfo=UTC)
         c = StubClient([[ecr(before, image="old-1"), ecr(before, image="old-1"), ecr(after, image="new-1")],
                         [ecr(after.isoformat(), image="new-2", pkg="perl")]])
-        r = ps.first_seen_since(c, SINCE, UNTIL, "20260923")
+        r = ps.first_seen_since(c, SINCE, UNTIL, "20300108")
         self.assertEqual(r["status"], "ok")
         self.assertEqual(r["total"], 4)
         self.assertEqual(r["ecr"]["existing_images"], 2)
@@ -83,9 +83,9 @@ class TestFirstSeen(unittest.TestCase):
 
     def test_advisory_publication_split(self):
         # Unequal counts, so swapping the two buckets cannot pass.
-        c = StubClient([[ecr(SINCE, published="2026-07-01T00:00:00Z"),
-                         ecr(SINCE, published="2026-08-01T00:00:00Z"),
-                         ecr(SINCE, published="2026-10-01T00:00:00Z"),
+        c = StubClient([[ecr(SINCE, published="2029-10-01T00:00:00Z"),
+                         ecr(SINCE, published="2029-11-01T00:00:00Z"),
+                         ecr(SINCE, published="2030-01-15T00:00:00Z"),
                          ecr(SINCE)]])
         a = ps.first_seen_since(c, SINCE, UNTIL)["advisory"]
         self.assertEqual(a, {"published_before_window": 2, "published_in_window": 1, "date_unknown": 1})
@@ -109,19 +109,19 @@ class TestPreviousCapture(unittest.TestCase):
         return d
 
     def test_newest_folder_strictly_before_today(self):
-        with self._dir({"20260909": "2026-09-09 17:54 UTC", "20260923": "2026-09-23 08:32 UTC",
-                        "20261007": "2026-10-07 15:05 UTC"}) as d:
-            self.assertEqual(ps.previous_capture(d, "20261007"),
-                             ("20260923", datetime(2026, 9, 23, 8, 32, tzinfo=UTC)))
+        with self._dir({"20291224": "2029-12-24 16:20 UTC", "20300108": "2030-01-08 09:14 UTC",
+                        "20300121": "2030-01-21 14:37 UTC"}) as d:
+            self.assertEqual(ps.previous_capture(d, "20300121"),
+                             ("20300108", datetime(2030, 1, 8, 9, 14, tzinfo=UTC)))
 
     def test_skips_folders_without_raw_json(self):
-        with self._dir({"20260909": "2026-09-09 17:54 UTC", "20260923": None}) as d:
-            self.assertEqual(ps.previous_capture(d, "20261007")[0], "20260909")
+        with self._dir({"20291224": "2029-12-24 16:20 UTC", "20300108": None}) as d:
+            self.assertEqual(ps.previous_capture(d, "20300121")[0], "20291224")
 
     def test_none_when_no_previous(self):
-        with self._dir({"20261007": "2026-10-07 15:05 UTC"}) as d:
-            self.assertEqual(ps.previous_capture(d, "20261007"), (None, None))
-        self.assertEqual(ps.previous_capture(None, "20261007"), (None, None))
+        with self._dir({"20300121": "2030-01-21 14:37 UTC"}) as d:
+            self.assertEqual(ps.previous_capture(d, "20300121"), (None, None))
+        self.assertEqual(ps.previous_capture(None, "20300121"), (None, None))
 
 
 class TestReportSection(unittest.TestCase):
