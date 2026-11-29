@@ -23,7 +23,7 @@ See `.claude/skills/_shared/MODEL_SELECTION.md` (in your workspace) for full pol
 ```
 CMUX=/Applications/cmux.app/Contents/Resources/bin/cmux
 SURF=surface:N        # the surface THIS task opened (see §1) — never a hard-coded number
-B(){ CMUX_QUIET=1 $CMUX browser --surface "$SURF" "$@"; }
+B(){ CMUX_QUIET=1 "$CMUX" browser --surface "$SURF" "$@"; }
 ```
 Most subcommands need the surface handle. Omitting `--surface` makes the CLI read your subcommand
 as the surface, and it fails with "requires a subcommand".
