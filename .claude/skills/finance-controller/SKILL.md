@@ -32,7 +32,7 @@ Keep the setup **financially optimal without quality loss**. Three levers, ranke
 
 ### Stage 1 — Scan (deterministic, scripted)
 
-Run `bash .claude/skills/finance-controller/scripts/audit.sh`. It prints a JSON report and saves it as `<workspace>/artifacts/finance-controller/finance-controller-audit.json` (set `OUT_DIR` to save it elsewhere; outside a workspace it uses `artifacts/finance-controller/` under the current folder). The report holds:
+Run `bash .claude/skills/finance-controller/scripts/audit.sh`. Run it from the workspace root: it reads `./CLAUDE.md` and saves its JSON report as `artifacts/finance-controller/finance-controller-audit.json`, both relative to the current folder. Set `CLAUDE_MD` and `OUT_DIR` to point it elsewhere. The report holds:
 - CLAUDE.md byte count and token estimate
 - Every file CLAUDE.md `@`-imports (memory index, `agent-guardrails.md`): size and token estimate per file — these load on every session start
 - Every SKILL.md: size, token estimate, model-tier declared (or missing)

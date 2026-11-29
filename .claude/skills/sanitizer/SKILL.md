@@ -115,7 +115,7 @@ For every input file:
 4. Write a report to `<scope>/artifacts/sanitizer/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md`, with `<scope>` resolved in Setup above. Fall back to `/tmp/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md` only when `<scope>` did not resolve. Never write reports into `contributions/` — that directory is the `/contribute` → `/pull-contributions` staging queue, and a report is skill output, not a contribution.
 
    **Create the file from Bash (`umask 077`, `mktemp`), not the Write tool** — Write has no exclusive-create and lands 0644, so it satisfies none of the three properties and the threat goes unmitigated with nothing visibly failing. Be prescriptive here: a report may contain the very secrets the scan exists to protect, minute-granularity names collide between concurrent scans, and a predictable name in a world-writable `/tmp` lets a local process pre-create the path as a symlink and reroute the findings.
-5. Return report summary to the user: count per category, top 10 findings, path to full report.
+5. Return report summary to the user: count per category, top 10 findings, path to full report. **In `--check` mode, return only the counts and the report path, never a finding** (see `--check` Mode below).
 6. **Stop.** Do not modify any file.
 
 Report format:
@@ -173,11 +173,11 @@ Only runs when the user explicitly says apply or when invoked with `--apply`.
 ```
 
 - Runs Phase 1 only.
-- Writes the full report to the usual file. Stdout gets only the number of findings in each category and the report file's path, never a finding's text: a hook prints stdout, CI keeps it in logs, and a finding can be the very secret the scan exists to protect.
+- Writes the full report to the usual file. Stdout gets only the number of findings in each category, the report file's path and the final verdict line below, never a finding's text: a hook prints stdout, CI keeps it in logs, and a finding can be the very secret the scan exists to protect. This overrides Phase 1 step 5's top 10.
 - **Ends stdout with exactly one machine-readable line, and nothing after it:** `SANITIZER_VERDICT=CLEAN` when no category has a finding, `SANITIZER_VERDICT=FINDINGS_PRESENT` otherwise. This final line is the gate signal.
 - Intended for pre-commit hooks and CI.
 
-**Why a dedicated token on the last line, and not the report's own verdict.** Scanned text reaches the model, so anything a gate greps for anywhere in the output can be spoofed by a scanned file that happens to contain that text — a file carrying the words `Verdict: CLEAN` would pass a gate searching for them, exactly when the scan says otherwise. Emitting a distinct token as the final line makes the signal come from the skill rather than from arbitrary scanned content.
+**Why a dedicated token on the last line, and not the report's own verdict.** It is defence in depth for the day scanned text or model prose does reach stdout: anything a gate greps for anywhere in the output can then be spoofed by a scanned file that happens to contain that text — a file carrying the words `Verdict: CLEAN` would pass a gate searching for them, exactly when the scan says otherwise. Emitting a distinct token as the final line makes the signal come from the skill rather than from arbitrary scanned content.
 
 **The wrapper owns the exit code, not this skill.** A skill runs inside a model turn and cannot set the calling process's exit status, so a hook must derive it from the verdict rather than expecting `claude` to fail. Wiring it as a pre-push hook for the boilerplate repo:
 
