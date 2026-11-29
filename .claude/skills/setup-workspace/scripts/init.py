@@ -61,6 +61,8 @@ from _common import (  # noqa: E402
     layer_symlink_refusal, base_is_layered,
 )
 import launcher  # noqa: E402  — launcher.write_memnyx_sh writes the mmn shell launcher
+import _hooks  # noqa: E402  — wires the compaction-safeguard hooks into settings.json
+import _allow  # noqa: E402  — adds newly shipped permission entries to settings.json
 
 # Module-level state set by main()
 _WORKSPACE: Path | None = None
@@ -262,6 +264,35 @@ def deploy_settings(source: Path, created: list, skipped: list) -> None:
     created.append(".claude/settings.json")
 
 
+def wire_hooks(created: list, skipped: list) -> None:
+    """Add the compaction-safeguard hook entries (and the status line, if none)
+    to the workspace settings.json. Touches only Memnyx-owned entries."""
+    for action in _hooks.wire_settings(workspace(), apply=not is_dry_run()):
+        if action.startswith(("added ", "removed ")):
+            created.append(f"settings.json: {action}")
+        else:
+            skipped.append(f"settings.json: {action}")
+
+
+def wire_permissions(source: Path, created: list, skipped: list) -> None:
+    """Add the permission entries new in this release to an existing settings.json
+    and record what was offered. A freshly copied one already has them all."""
+    dst = workspace() / ".claude/settings.json"
+    # Same condition as deploy_settings: a real run copies the source's file first,
+    # so a dry run must not report its entries as added.
+    will_copy = (is_dry_run() and (source / ".claude/settings.json").is_file()
+                 and not dst.exists() and not dst.is_symlink())
+    if will_copy:
+        skipped.append("settings.json permissions: copied from source, nothing to add")
+    for action in _allow.sync_allow(workspace(), source, apply=not is_dry_run()):
+        if will_copy and action.startswith(("added ", "note: ")):
+            continue
+        if action.startswith("added "):
+            created.append(f"settings.json: {action}")
+        else:
+            skipped.append(action)
+
+
 def claude_base_allows_overlays(skipped: list) -> bool:
     """Whether overlay seeding is safe — true only when the base CLAUDE.md is (or
     will be) layered, recording the skip reason for each held case. A symlinked base
@@ -448,9 +479,12 @@ def main() -> None:
     write_source_ref(source, created, skipped)
     deploy_dir(source / ".claude/skills", _WORKSPACE / ".claude/skills", overwrite=True, created=created, skipped=skipped, label="skills")
     deploy_dir(source / ".claude/agents", _WORKSPACE / ".claude/agents", overwrite=True, created=created, skipped=skipped, label="agents")
+    deploy_dir(source / ".claude/hooks/memnyx", _WORKSPACE / ".claude/hooks/memnyx", overwrite=True, created=created, skipped=skipped, label="hooks/memnyx")
     deploy_agent_guardrails(source, created, skipped)
     deploy_other_docs(source, created, skipped)
     deploy_settings(source, created, skipped)
+    wire_hooks(created, skipped)
+    wire_permissions(source, created, skipped)
     # Capture before generate_claude_md creates the base: overlays seed only when
     # the base is (or will be) layered. claude_base_allows_overlays records the skip
     # reason for the held cases (legacy monolith, unreadable); a symlinked base is
