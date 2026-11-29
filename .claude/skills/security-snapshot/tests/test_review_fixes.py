@@ -154,7 +154,7 @@ class TestBuiltPage(unittest.TestCase):
             (root / "not-a-date").mkdir()
             (root / "not-a-date" / "snapshot.json").write_text("{}")
             with mock.patch("sys.stdout"):
-                page = bd.build(root / "20261007" / "correlation.json", root)
+                page = bd.build(root / "20300121" / "correlation.json", root)
         self.assertEqual(re.findall(r"__[A-Z_]+__", page), [])
         self.assertNotIn("not-a-date", page)
         script = page.split("<script>")[-1].split("</script>")[0]

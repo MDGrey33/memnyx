@@ -11,7 +11,7 @@ with mock.patch("config_util.load_config", return_value={"aws_profile": "p", "aw
     import posture_snapshot as ps  # noqa: E402
 import github_security_snapshot as gs  # noqa: E402
 
-FIX = HERE / "fixtures" / "pair-a" / "20261007"
+FIX = HERE / "fixtures" / "pair-a" / "20300121"
 
 
 def raw(name):

@@ -13,7 +13,7 @@ SCRIPTS = HERE.parent / "scripts"
 class TestCorrelationReport(unittest.TestCase):
     def report(self):
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(HERE / "fixtures" / "pair-a" / "20261007", Path(tmp) / "20261007")
+            shutil.copytree(HERE / "fixtures" / "pair-a" / "20300121", Path(tmp) / "20300121")
             r = subprocess.run([sys.executable, "correlation.py", "--reports-dir", tmp], cwd=SCRIPTS,
                                capture_output=True, text=True, env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": ""})
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])

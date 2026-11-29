@@ -71,9 +71,9 @@ export function load(files, data = {}, dom = makeDom(), globals = {}) {
   return { ctx, dom, run: src => vm.runInContext(src, ctx) };
 }
 
-// A real dashboard snapshot (build_dashboard.extract() output, masked fixture),
-// with fields overridden per test.
-const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(HERE, '../fixtures/pair-a/20261007/snapshot.json'), 'utf8'));
+// A dashboard snapshot as build_dashboard.extract() writes it (the synthetic
+// fixture, see tests/make_fixtures.py), with fields overridden per test.
+const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(HERE, '../fixtures/pair-a/20300121/snapshot.json'), 'utf8'));
 export function snapshot(o = {}) {
   const s = structuredClone(FIXTURE);
   for (const k of ['inspector', 'github', 'correlation']) Object.assign(s[k], o[k] || {});

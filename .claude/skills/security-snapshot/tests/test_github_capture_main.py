@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 with mock.patch("config_util.load_config", return_value={"github_org": "example-org"}):
     import github_security_snapshot as gs  # noqa: E402
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pair-a" / "20261007" / "github-raw.json"
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pair-a" / "20300121" / "github-raw.json"
 
 
 class TestGithubCaptureMain(unittest.TestCase):

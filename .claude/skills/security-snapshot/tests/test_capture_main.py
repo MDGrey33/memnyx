@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 with mock.patch("config_util.load_config", return_value={"aws_profile": "p", "aws_region": "r"}):
     import posture_snapshot as ps  # noqa: E402
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pair-a" / "20261007" / "raw.json"
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pair-a" / "20300121" / "raw.json"
 AGG_KEYS = {"ACCOUNT": None, "TITLE": None, "IMAGE_LAYER": None, "PACKAGE": "packages",
             "REPOSITORY": "repositories", "AMI": "amis"}
 

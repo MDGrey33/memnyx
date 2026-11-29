@@ -208,30 +208,31 @@ class TestGithubAndCorrelation(unittest.TestCase):
 
 
 class TestFixturePair(unittest.TestCase):
-    """End to end on the masked 2026-09-23 → 2026-10-07 pair: must reproduce the hand analysis of 2026-10-08."""
+    """End to end on the synthetic pair (tests/make_fixtures.py). The figures below were
+    summed straight from the two raw.json files, not read off this code's output."""
 
     def setUp(self):
-        self.mv = mv.security_movement(em.load(PAIR / "20260923"), em.load(PAIR / "20261007"), "20260923", "20261007")
+        self.mv = mv.security_movement(em.load(PAIR / "20300108"), em.load(PAIR / "20300121"), "20300108", "20300121")
 
     def test_reproduces_the_hand_breakdown(self):
         d = self.mv["inspector"]
-        self.assertEqual((d["prev"]["images"], d["curr"]["images"]), (359, 381))
-        self.assertEqual((d["prev"]["per_image"], d["curr"]["per_image"]), (215.0, 255.8))
-        self.assertEqual(by_key(self.mv["counts"], "inspector_ch")["delta"], 19106)
+        self.assertEqual((d["prev"]["images"], d["curr"]["images"]), (213, 232))
+        self.assertEqual((d["prev"]["per_image"], d["curr"]["per_image"]), (334.4, 399.5))
+        self.assertEqual(by_key(self.mv["counts"], "inspector_ch")["delta"], 21094)
         s = self.mv["repo_image_stability"]
-        self.assertEqual((s["repos"], s["curr_ch"] - s["prev_ch"]), (36, 11208))
+        self.assertEqual((s["repos"], s["curr_ch"] - s["prev_ch"]), (27, 6615))
         groups = {g["group"]: g["delta"] for g in self.mv["movers"]["package_groups"]}
-        self.assertEqual(groups["kernel headers"], 11718)
+        self.assertEqual(groups["kernel headers"], 11774)
         # The waterfall's scale: package counts, which add up, and run above the ECR finding count.
         t = self.mv["movers"]["package_totals"]
-        self.assertEqual((t["prev"], t["curr"]), (82302, 102800))
+        self.assertEqual((t["prev"], t["curr"]), (76798, 95313))
         self.assertEqual(t["curr"] - t["prev"], sum(groups.values()))
-        self.assertEqual((d["prev"]["ecr_ch"], d["curr"]["ecr_ch"]), (77195, 97474))
+        self.assertEqual((d["prev"]["ecr_ch"], d["curr"]["ecr_ch"]), (71236, 92674))
 
     def test_renders_without_captures(self):
         out = md.render_movement_markdown(self.mv)
         self.assertIn("First seen: not available", out)
-        self.assertIn("×1.061", out)
+        self.assertIn("×1.089", out)
 
 
 class TestMarkdown(unittest.TestCase):

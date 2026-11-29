@@ -45,7 +45,7 @@ def build_fixture_page(extra=None):
     if extra:
         extra(root)
     with mock.patch("sys.stdout"):
-        page = bd.build(root / "20261007" / "correlation.json", root)
+        page = bd.build(root / "20300121" / "correlation.json", root)
     return tmp, page
 
 
@@ -61,16 +61,16 @@ def embedded(page, name):
 class TestBuiltPageWhatMoved(unittest.TestCase):
     def test_fixture_page_carries_the_comparison_and_its_note(self):
         def note(root):
-            f = root / "20261007" / "movement.md"
+            f = root / "20300121" / "movement.md"
             f.write_text(f"generated\n\n{GENERATED_MARKER}\n\n## Why it moved\n\nRetention <b>tightened</b>.\n\n"
                          "```stat\n{\"value\": \"−5k\", \"label\": \"slim images\", \"tone\": \"fix\"}\n```\n\n"
                          f"See [the repo](https://github.com/{bd.ORG}/svc).\n")
         tmp, page = build_fixture_page(note)
         self.addCleanup(tmp.cleanup)
         moved = embedded(page, "MOVED")
-        self.assertEqual(list(moved), ["20261007"])
-        (e,) = moved["20261007"]
-        self.assertEqual((e["basis"], e["kind"], e["detail"], e["file"]), ("20260923", "previous", "full", "movement.md"))
+        self.assertEqual(list(moved), ["20300121"])
+        (e,) = moved["20300121"]
+        self.assertEqual((e["basis"], e["kind"], e["detail"], e["file"]), ("20300108", "previous", "full", "movement.md"))
         v = e["view"]
         self.assertEqual(sorted(v), ["levers", "note", "repos", "scan_gaps", "verdict", "warnings", "waterfall"])
         self.assertEqual(v["note"]["lead"], "Retention &lt;b&gt;tightened&lt;/b&gt;.")
@@ -85,7 +85,7 @@ class TestBuiltPageWhatMoved(unittest.TestCase):
         self.assertNotRegex(bd.HTML + bd.page_js(), r"(?i)quick-win|qwChart|pkg_quickwin|phantom")
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(FIXTURES, tmp, dirs_exist_ok=True)
-            data = bd.extract(Path(tmp) / "20261007" / "correlation.json", Path(tmp))
+            data = bd.extract(Path(tmp) / "20300121" / "correlation.json", Path(tmp))
         self.assertNotIn("pkg_quickwin", data["correlation"])
 
     def test_the_page_takes_its_numbers_from_the_code_and_makes_no_stale_claims(self):
@@ -119,15 +119,15 @@ class TestBuiltPageWhatMoved(unittest.TestCase):
         seen = json.loads(r.stdout)
         self.assertEqual(seen["paint_charts"], ["mvTrend", "mvWaterfall", "mvRepos"])  # What moved is the default tab
         self.assertGreater(seen["charts_total"], seen["charts_on_paint"])  # Breakdown and Trend drew theirs on click
-        self.assertEqual(seen["tabs"], {"trend": "#trend/20261007", "moved": "#moved/20261007",
-                                        "breakdown": "#breakdown/20261007"})
+        self.assertEqual(seen["tabs"], {"trend": "#trend/20300121", "moved": "#moved/20300121",
+                                        "breakdown": "#breakdown/20300121"})
         for section in ("Why it moved", "What to fix next", "Biggest moves by repo"):
             sid = section.lower().replace(" ", "-")  # each section is its own share-link anchor
             self.assertIn(f'data-panel="{sid}"><h2>{section}<button type="button" class="panel-link" '
                           f'title="Copy a link to this section" onclick="sharePanel(\'{sid}\')">', seen["moved_current"])
         self.assertTrue(seen["moved_active"])
         self.assertEqual(sorted(seen["moved_charts"]), ["mvRepos", "mvTrend", "mvWaterfall"])  # redrawn on returning to the tab
-        self.assertEqual(seen["dates"], ["20261007", "20260923"])
+        self.assertEqual(seen["dates"], ["20300121", "20300108"])
         self.assertGreater(seen["kpi"], 0)
 
 
@@ -671,70 +671,70 @@ class TestBuildMoved(unittest.TestCase):
         shutil.copytree(FIXTURES, self.root, dirs_exist_ok=True)
 
     def test_newest_is_full_and_older_is_headline(self):
-        # A third, later snapshot: 20261007 becomes "older".
-        shutil.copytree(self.root / "20261007", self.root / "20261021")
+        # A third, later snapshot: 20300121 becomes "older".
+        shutil.copytree(self.root / "20300121", self.root / "20300204")
         with mock.patch("sys.stdout"):
-            moved = mp.build_moved(self.root, ["20261021", "20261007", "20260923"])
-        self.assertEqual(sorted(moved), ["20261007", "20261021"])
-        self.assertEqual([e["detail"] for e in moved["20261021"]], ["full"])
-        self.assertEqual([e["detail"] for e in moved["20261007"]], ["headline"])
-        self.assertNotIn("levers", moved["20261007"][0]["view"])
-        self.assertIn("levers", moved["20261021"][0]["view"])
+            moved = mp.build_moved(self.root, ["20300204", "20300121", "20300108"])
+        self.assertEqual(sorted(moved), ["20300121", "20300204"])
+        self.assertEqual([e["detail"] for e in moved["20300204"]], ["full"])
+        self.assertEqual([e["detail"] for e in moved["20300121"]], ["headline"])
+        self.assertNotIn("levers", moved["20300121"][0]["view"])
+        self.assertIn("levers", moved["20300204"][0]["view"])
 
     def test_both_bases_when_a_30_day_basis_exists(self):
-        # 30 Oct: previous is 21 Oct; the newest at least 30 days earlier is 23 Sep.
-        for d in ("20261021", "20261030"):
-            shutil.copytree(self.root / "20261007", self.root / d)
+        # 12 Feb: previous is 4 Feb; the newest at least 30 days earlier is 8 Jan.
+        for d in ("20300204", "20300212"):
+            shutil.copytree(self.root / "20300121", self.root / d)
         with mock.patch("sys.stdout"):
-            moved = mp.build_moved(self.root, ["20261030", "20261021", "20261007", "20260923"])
-        self.assertEqual([e["on_disk"] for e in moved["20261030"]], [False, False])
-        (self.root / "20261030" / "movement.md").write_text("x\n")
+            moved = mp.build_moved(self.root, ["20300212", "20300204", "20300121", "20300108"])
+        self.assertEqual([e["on_disk"] for e in moved["20300212"]], [False, False])
+        (self.root / "20300212" / "movement.md").write_text("x\n")
         with mock.patch("sys.stdout"):
-            self.assertEqual([e["on_disk"] for e in mp.build_moved(self.root, ["20261030"])["20261030"]], [True, False])
-        self.assertEqual([(e["basis"], e["kind"], e["file"]) for e in moved["20261030"]],
-                         [("20261021", "previous", "movement.md"), ("20260923", "30-day", "movement-vs-20260923.md")])
-        self.assertEqual({e["detail"] for e in moved["20261030"]}, {"full"})
+            self.assertEqual([e["on_disk"] for e in mp.build_moved(self.root, ["20300212"])["20300212"]], [True, False])
+        self.assertEqual([(e["basis"], e["kind"], e["file"]) for e in moved["20300212"]],
+                         [("20300204", "previous", "movement.md"), ("20300108", "30-day", "movement-vs-20300108.md")])
+        self.assertEqual({e["detail"] for e in moved["20300212"]}, {"full"})
 
     def test_the_note_comes_from_the_pairs_own_file(self):
-        (self.root / "20261007" / "movement.md").write_text(f"x\n{GENERATED_MARKER}\n\n## Why it moved\n\nOwn note.\n")
+        (self.root / "20300121" / "movement.md").write_text(f"x\n{GENERATED_MARKER}\n\n## Why it moved\n\nOwn note.\n")
         with mock.patch("sys.stdout"):
-            (e,) = mp.build_moved(self.root, ["20261007"], "acme-org")["20261007"]
+            (e,) = mp.build_moved(self.root, ["20300121"], "acme-org")["20300121"]
         self.assertEqual(e["view"]["note"]["lead"], "Own note.")
 
     def test_each_basis_reads_its_own_note(self):
         # Both pairs at once: a page that read movement.md for every pair would pass the test above.
-        for d in ("20261021", "20261030"):
-            shutil.copytree(self.root / "20261007", self.root / d)
-        for fname, text in (("movement.md", "Previous note."), ("movement-vs-20260923.md", "Thirty-day note.")):
-            (self.root / "20261030" / fname).write_text(f"x\n{GENERATED_MARKER}\n\n## Why it moved\n\n{text}\n")
+        for d in ("20300204", "20300212"):
+            shutil.copytree(self.root / "20300121", self.root / d)
+        for fname, text in (("movement.md", "Previous note."), ("movement-vs-20300108.md", "Thirty-day note.")):
+            (self.root / "20300212" / fname).write_text(f"x\n{GENERATED_MARKER}\n\n## Why it moved\n\n{text}\n")
         with mock.patch("sys.stdout"):
-            prev, month = mp.build_moved(self.root, ["20261030"], "acme-org")["20261030"]
+            prev, month = mp.build_moved(self.root, ["20300212"], "acme-org")["20300212"]
         self.assertEqual((prev["kind"], prev["view"]["note"]["lead"]), ("previous", "Previous note."))
         self.assertEqual((month["kind"], month["view"]["note"]["lead"]), ("30-day", "Thirty-day note."))
 
     def test_one_failed_pair_does_not_cost_the_others(self):
-        shutil.copytree(self.root / "20261007", self.root / "20261021")
+        shutil.copytree(self.root / "20300121", self.root / "20300204")
         real = mp.security_movement
 
         def flaky(prev, curr, prev_date, curr_date):
-            if curr_date == "20261007":
+            if curr_date == "20300121":
                 raise KeyError("layers")
             return real(prev, curr, prev_date, curr_date)
         with mock.patch.object(mp, "security_movement", flaky), mock.patch("sys.stdout"):
-            moved = mp.build_moved(self.root, ["20261021", "20261007", "20260923"])
-        self.assertEqual(moved["20261007"][0]["error"], "KeyError")
-        self.assertNotIn("view", moved["20261007"][0])
-        self.assertIn("view", moved["20261021"][0])
+            moved = mp.build_moved(self.root, ["20300204", "20300121", "20300108"])
+        self.assertEqual(moved["20300121"][0]["error"], "KeyError")
+        self.assertNotIn("view", moved["20300121"][0])
+        self.assertIn("view", moved["20300204"][0])
 
     def test_dates_not_on_the_page_are_skipped(self):
         with mock.patch("sys.stdout"):
-            self.assertEqual(mp.build_moved(self.root, ["20260923"]), {})
+            self.assertEqual(mp.build_moved(self.root, ["20300108"]), {})
 
 
 class TestTrendSeries(unittest.TestCase):
     def test_each_point_carries_inspector_critical_plus_high(self):
         # The What moved trend reads insp_ch; the page adds nothing itself.
-        (pt,) = bd.build_trend_series({"20261021": {"inspector": {"critical": 7, "high": 30}}})
+        (pt,) = bd.build_trend_series({"20300204": {"inspector": {"critical": 7, "high": 30}}})
         self.assertEqual((pt["insp_crit"], pt["insp_high"], pt["insp_ch"]), (7, 30, 37))
 
 
