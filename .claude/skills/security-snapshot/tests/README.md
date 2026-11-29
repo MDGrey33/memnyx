@@ -30,22 +30,48 @@ Three tests catch failures that otherwise surface only in a live run or after pu
 
 ## Fixtures
 
-`fixtures/<set>/<date>/` holds snapshot files masked by `scripts/fixture_mask.py`:
-account, org, repository names, ECR namespaces, layer digests and AMI ids are
-replaced with aliases; package names, CVE ids, severities, dates and counts are
-real. `test_fixtures_clean.py` checks every committed fixture, needs no real
-data, and fails on any unclassified field.
-
-Regenerate a set from real snapshots (writes nothing if the leak check fails):
+`fixtures/pair-a/<date>/` holds two snapshots of an invented estate, thirteen days
+apart. Nothing in them was captured from a real system: `tests/make_fixtures.py`
+makes up every date, count, package name, version and advisory id from a fixed
+seed, and writes the same files every time.
 
 ```bash
-python3 scripts/fixture_mask.py --reports-dir <reports dir> --dates <d1> <d2> --out tests/fixtures/<set> --alert-repos 2 --code-scanning 50
+python3 tests/make_fixtures.py   # rewrites tests/fixtures/pair-a
 ```
 
-A field added to any collector must be classified in `FIELD_ROLES` before the
-masker will run — as an identifier role, or as `PUBLIC`.
+`test_fixtures_synthetic.py` fails if a committed file differs from what the
+generator writes, so a fixture cannot be edited by hand or swapped for real
+data. `test_fixtures_clean.py` checks that every identifier in them is an alias
+(`svc-NN`, `ns-N`, generated layer digests and AMI ids) and fails on any
+unclassified field. Advisory ids use the year 0000 (`CVE-0000-NNNNN`), which no
+real CVE can have.
 
-`--alert-repos 2` keeps per-alert GitHub detail for the two repos with most alerts on
-the newest date, the same two on every date. `--code-scanning 50` keeps 50
-code-scanning alerts per date, which only the dashboard build counts. That detail
-is most of a snapshot's size and no test asserts on its totals; the aggregates stay whole.
+The generator invents the Inspector and GitHub data, then lets the skill's own
+code (`correlation.py`, `build_dashboard.extract`, `aggregate_vuln`) work out
+`correlation.json` and `snapshot.json` from it. So after a change to what those
+write, run the generator again and commit the fixtures with the change.
+
+The pair stands for snapshots saved by an older version of the skill: it has no
+`layers`, `package_managers`, `package_breakdown`, `first_seen` or
+`scan_coverage` block, and it keeps fields that later versions dropped. The
+newer blocks are tested on small hand-made inputs in the other test files.
+Per-alert GitHub detail is kept for two repos, the same two on both dates, and
+code scanning for 50 alerts a date; the aggregates beside them stay whole.
+
+### Masking your own snapshots
+
+`scripts/fixture_mask.py` is for reproducing a problem on your own data. It
+replaces the account, org, repository names, ECR namespaces, layer digests and
+AMI ids with aliases. Package names, CVE ids, severities, dates and counts stay
+real, so a masked copy still describes a real system: write it outside the
+repo and do not commit it.
+
+```bash
+python3 scripts/fixture_mask.py --reports-dir <reports dir> --dates <d1> <d2> --out <dir outside the repo> --alert-repos 2 --code-scanning 50
+```
+
+It writes nothing if the leak check fails. A field added to any collector must
+be classified in `FIELD_ROLES` before the masker will run — as an identifier
+role, or as `PUBLIC`. `--alert-repos 2` keeps per-alert GitHub detail for the
+two repos with most alerts on the newest date, the same two on every date;
+`--code-scanning 50` keeps 50 code-scanning alerts per date.

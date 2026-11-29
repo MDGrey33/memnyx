@@ -170,7 +170,7 @@ M = [  # (name, file, old, new, test that must fail)
  ('non-dated folders embedded', 'scripts/build_dashboard.py', '        if re.fullmatch(r"\\d{8}", f.parent.name):', '        if True:', 'test_review_fixes.TestBuiltPage.test_page_builds_from_fixtures_with_every_placeholder_filled'),
  ('a placeholder left unfilled', 'scripts/build_dashboard.py', '        "__ANNOTATIONS__":  js_literal(ANNOTATIONS),\n', '', 'test_review_fixes.TestBuiltPage.test_page_builds_from_fixtures_with_every_placeholder_filled'),
  ('code-scanning cap ignored', 'scripts/fixture_mask.py', 'key=lambda a: json.dumps(a, sort_keys=True))[:cap]', 'key=lambda a: json.dumps(a, sort_keys=True))', 'test_fixture_mask.TestMasking.test_code_scanning_trim_caps_each_date_stably'),
- ('checker never sees files', 'tests/test_fixtures_clean.py', '        checked += 1', '        continue', 'test_fixtures_clean.TestCommittedFixtures.test_fixtures_are_masked'),
+ ('checker never sees files', 'tests/test_fixtures_clean.py', '        checked += 1', '        continue', 'test_fixtures_clean.TestCommittedFixtures.test_fixtures_hold_only_aliases'),
  ('panel ignores the picked basis', 'scripts/dashboard/moved.js', '  return entries.find(e => e.basis === basis) || entries[0] || null;', '  return entries[0] || null;', 'test_dashboard_js.TestNodeSuite.test_node_tests_pass'),
  ('panel drops the note', 'scripts/dashboard/moved.js', 'function mvNote(note) {\n  if (!note) return', 'function mvNote(note) {\n  if (true) return', 'test_dashboard_js.TestNodeSuite.test_node_tests_pass'),
  ('failed pair shown as empty', 'scripts/dashboard/moved.js', '  if (e.error) {', '  if (false) {', 'test_dashboard_js.TestNodeSuite.test_node_tests_pass'),

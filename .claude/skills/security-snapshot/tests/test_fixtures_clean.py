@@ -1,7 +1,9 @@
-"""Committed fixtures must be masked. Runs anywhere — needs no real data.
+"""Committed fixtures hold no identifier but an alias. Runs anywhere — needs no real data.
 
-Every identifier position must hold an alias, every string field must be
-classified, and no 12-digit number other than the fake account may appear.
+The fixtures are synthetic (tests/make_fixtures.py; test_fixtures_synthetic.py
+checks they are what that generator writes). This check stands on its own: every
+identifier position must hold an alias, every string field must be classified,
+and no 12-digit number other than the fake account may appear.
 """
 import json
 import re
@@ -50,7 +52,7 @@ def check_fixture_dir(root: Path) -> tuple[int, list[str]]:
 
 
 class TestCommittedFixtures(unittest.TestCase):
-    def test_fixtures_are_masked(self):
+    def test_fixtures_hold_only_aliases(self):
         checked, problems = check_fixture_dir(FIXTURES)
         self.assertGreater(checked, 0, f"no fixture files found under {FIXTURES}")
         self.assertEqual(problems, [], "\n".join(problems[:20]))

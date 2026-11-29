@@ -1,6 +1,7 @@
-"""No file outside the masked fixtures names the real account, org, AWS profile,
+"""No file outside the fixtures names the real account, org, AWS profile,
 ECR namespace or repos. Examples and tests get written from real snapshots, and
-the skill ships upstream. (The fixtures have their own check, test_fixtures_clean.)
+the skill ships upstream. (The fixtures are synthetic and have their own checks,
+test_fixtures_clean and test_fixtures_synthetic.)
 
 The real values come from this machine: config.local.json, and every identifier
 field (fixture_mask.FIELD_ROLES) in every snapshot in the reports folder. Each

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Turn real snapshot folders into a masked test-fixture set.
+"""Turn your own snapshot folders into a masked copy, to reproduce a problem in a test.
 
 Every identifier that could tie a snapshot to its owner (AWS account, GitHub
 org, repository names, ECR namespaces, image-layer digests, AMI ids) is
 replaced with a fake alias. Package names, CVE ids, severities, dates and
-counts stay real, so the arithmetic in the fixtures stays realistic.
+counts stay real, so the arithmetic stays realistic.
+
+That also means a masked copy still describes a real system: keep it on your
+machine and do not commit it. The fixtures committed under tests/fixtures are
+not made by this tool. They are invented by tests/make_fixtures.py, which
+reuses the alias grammar and the trim functions below.
 
 Fail-closed: every string field in the input must be classified in FIELD_ROLES,
 either as an identifier role or as PUBLIC. An unclassified field stops the run,
@@ -17,7 +22,7 @@ structure, never on names. Fake values are derived from the alias, never from
 the real value, so nothing in a fixture can be reversed.
 
 Usage:
-    fixture_mask.py --reports-dir <dir> --dates 20260923 20261007 --out <dir>
+    fixture_mask.py --reports-dir <dir> --dates <date> <date> --out <dir outside the repo>
 """
 from __future__ import annotations
 
