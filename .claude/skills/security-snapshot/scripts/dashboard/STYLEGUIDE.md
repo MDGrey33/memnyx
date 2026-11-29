@@ -70,7 +70,7 @@ always a block, so a code sample shows as an error: quote a command inline in
 ```
 
 ```callout
-{"title": "33 images dropped out of scanning", "tone": "gap", "body": "Seven are still in use. Their findings stopped being counted, not fixed."}
+{"title": "19 images dropped out of scanning", "tone": "gap", "body": "Five are still in use. Their findings stopped being counted, not fixed."}
 ```
 ````
 
