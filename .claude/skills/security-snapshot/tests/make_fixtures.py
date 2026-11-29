@@ -8,13 +8,20 @@ this and get the committed files back, byte for byte
     python3 tests/make_fixtures.py            # rewrite tests/fixtures/pair-a
     python3 tests/make_fixtures.py --out DIR  # write somewhere else
 
+It needs Python 3.10+ and boto3, as the skill's scripts it imports do. Before
+writing, it deletes dated folders and files in the output folder that this run
+does not produce, so a renamed date or a dropped file cannot linger.
+
 How the four files of a date are made:
 
 1. An invented estate: ECR repositories, Inspector packages, base layers, AMIs,
    advisory titles, and every Dependabot, code-scanning and secret-scanning
    alert of an invented GitHub org. The second date is the first one moved on:
    images added and removed, findings up and down, repos, packages and layers
-   that exist on one date only.
+   that exist on one date only. A few cases are then put in on purpose, since
+   chance may leave them out: an offender only Inspector sees and one only
+   GitHub sees (add_single_source_offenders), an AMI with critical findings,
+   and packages with critical or high findings and no medium ones.
 2. correlation.json and snapshot.json are then worked out by the skill's own
    code (correlation.py, build_dashboard.extract, aggregate_vuln), from the
    whole estate, exactly as a run would.
@@ -39,6 +46,8 @@ import argparse
 import json
 import math
 import random
+import re
+import shutil
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -211,10 +220,12 @@ def make_packages(rng, repos, npm_prev, npm_new, os_like):
     scored = [n for n in order if not rng.chance(0.3)]
     weights = [1.0 / (i + 3) ** 1.15 for i in range(len(scored))]
     scale = target * 0.48 / sum(weights)
-    for n, w in zip(scored, weights):
+    for j, (n, w) in enumerate(zip(scored, weights)):
         ch = max(int(round(w * scale * rng.between(0.8, 1.2))), 1)
         c, h = split_ch(rng, ch, 0.0 if rng.chance(0.4) else rng.between(0.05, 0.35))
-        prev[n] = {"c": c, "h": h, "m": int(round(ch * rng.between(0.2, 0.9))),
+        m = int(round(ch * rng.between(0.2, 0.9)))
+        # One scored package in three has no medium finding at all, as many do.
+        prev[n] = {"c": c, "h": h, "m": 0 if j % 3 == 2 else m,
                    "other": rng.int(1, 40) if rng.chance(0.26) else 0}
     for n in order:
         if n not in prev:  # medium findings only
@@ -230,7 +241,7 @@ def make_packages(rng, repos, npm_prev, npm_new, os_like):
             rng.between(1.08, 1.7) if u < 0.36 else rng.between(0.55, 0.95) if u < 0.45 else 1.0)
         bump = 1 if 1.0 < f and n not in KERNEL else 0
         curr[n] = {"c": int(round(p["c"] * f)), "h": int(round(p["h"] * f)) + (bump if p["h"] else 0),
-                   "m": int(round(p["m"] * f)) + bump, "other": p["other"]}
+                   "m": int(round(p["m"] * f)) + bump if p["m"] else 0, "other": p["other"]}
     for i, n in enumerate(list(npm_new) + os_like[210:234]):
         ch = (1900, 760)[i] if i < 2 else 0 if rng.chance(0.3) else rng.int(1, 60)
         c, h = split_ch(rng, ch, 0.1)
@@ -299,10 +310,11 @@ def make_layers(rng, repos):
 
 def make_amis(rng):
     ami = lambda i: f"ami-{fm._fake_hex(f'ami-{i}', 17)}"  # noqa: E731
-    row = lambda i, inst, h, m, other: {"amiAggregation": {  # noqa: E731
-        "accountId": fm.FAKE_ACCOUNT, "ami": ami(i), "affectedInstances": inst, "severityCounts": counts(0, h, m, other)}}
-    return {PREV: [row(1, 19, 57, 31, 160), row(2, 14, 0, 28, 9), row(3, 3, 0, 6, 0), row(4, 1, 0, 0, 3)],
-            CURR: [row(1, 23, 69, 37, 201), row(2, 14, 0, 31, 11), row(5, 2, 0, 0, 4)]}
+    row = lambda i, inst, c, h, m, other: {"amiAggregation": {  # noqa: E731
+        "accountId": fm.FAKE_ACCOUNT, "ami": ami(i), "affectedInstances": inst, "severityCounts": counts(c, h, m, other)}}
+    # The busiest AMI has critical findings on both dates; the others have none.
+    return {PREV: [row(1, 19, 6, 57, 31, 160), row(2, 14, 0, 0, 28, 9), row(3, 3, 0, 0, 6, 0), row(4, 1, 0, 0, 0, 3)],
+            CURR: [row(1, 23, 3, 69, 37, 201), row(2, 14, 0, 0, 31, 11), row(5, 2, 0, 0, 0, 4)]}
 
 
 # Titles whose advisory id Dependabot reports too. The last is on the first date
@@ -473,6 +485,38 @@ def make_code_scanning(rng, repos):
     return {PREV: prev, CURR: curr}
 
 
+def add_single_source_offenders(rng, repos, alerts, code):
+    """Code-scanning alerts that put two repos among the offenders for a reason
+    only one of the two scanners sees, which the main estate leaves to chance:
+
+    - an image repo with no Dependabot alerts, high in Inspector's ranking: an
+      offender on Inspector and code scanning alone, on both dates;
+    - a repo with source only and no images, high in Dependabot's ranking: an
+      offender on Dependabot and code scanning alone on the second date, where it
+      gains a batch of new code-scanning alerts.
+
+    It draws from its own seed, so the rest of the estate is the same with or without it."""
+    def ch(rows, repo):
+        return sum(1 for x in rows if x["repo"] == repo and x["severity"] in ("CRITICAL", "HIGH"))
+
+    def one(repo, start, end):
+        rule, sev = RULES[rng.int(0, len(RULES) - 1)]
+        return {"repo": repo, "rule_id": rule, "severity": sev, "state": "open", "tool": "CodeQL",
+                "created": stamp(when(rng, start, end))}
+
+    with_alerts = {x["repo"] for rows in alerts.values() for x in rows}
+    image_only = sorted((k for k in repos[PREV] if k in repos[CURR] and corr.norm_repo(k) not in with_alerts),
+                        key=lambda k: (-(repos[PREV][k]["c"] + repos[PREV][k]["h"]), k))[0]
+    image_only = corr.norm_repo(image_only)
+    images = {corr.norm_repo(k) for date in repos for k in repos[date]}
+    source_only = sorted(with_alerts - images, key=lambda r: (-ch(alerts[CURR], r), r))[0]
+    kept = [one(image_only, OLDEST_ALERT, CAPTURED[PREV]) for _ in range(23)]
+    code[PREV] += kept
+    code[CURR] += kept[:21] + [one(image_only, CAPTURED[PREV], CAPTURED[CURR]) for _ in range(4)]
+    code[CURR] += [one(source_only, CAPTURED[PREV], CAPTURED[CURR]) for _ in range(17)]
+    return image_only, source_only
+
+
 def make_secrets(rng, repos):
     """Open on the first date, all resolved by the second: a fall to zero."""
     types = [f"synthetic_{w}_credential" for w in _words(rng, 9)]
@@ -530,7 +574,7 @@ def as_an_older_version_wrote_it(files):
         patched.setdefault(a["package"].lower(), []).append(a["patched"])
     rows = []
     for z in correlation["correlation"]["zone_a_pkg_overlap"]:
-        fixes = sorted(p for p in patched.get(z["package"], []) if p)
+        fixes = sorted((p for p in patched.get(z["package"], []) if p), key=lambda v: tuple(int(x) for x in v.split(".")))
         effort = 3 if not fixes or z["combined_ch"] == 0 else 2 if z["gh_repos"] > 4 else 1
         rows.append({**z, "fix_available": bool(fixes), "patched": fixes[-1] if fixes else None, "effort": effort,
                      "effort_label": {1: "Trivial", 2: "Bounded", 3: "Phantom"}[effort],
@@ -569,6 +613,7 @@ def build():
     alerts = make_alerts(rng, advisories, alert_repos, new_alert_repos, big, set(leaving))
     code = make_code_scanning(rng, services[12:28] + services[52:55] + services[69:72])
     secrets = make_secrets(rng, [services[20]] + services[30:38] + services[55:58] + services[72:75])
+    add_single_source_offenders(Rng(SEED + 1), repos, alerts, code)
 
     out = {}
     for d in (PREV, CURR):
@@ -584,11 +629,33 @@ def render(data) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n"
 
 
+def remove_stale(out: Path, built: dict) -> None:
+    """Delete what an earlier run wrote and this one does not: a dated folder of
+    another pair, or a stray file inside one of this pair's folders. Only dated
+    folders (eight digits) inside `out` are touched; anything else is left alone."""
+    if not out.is_dir():
+        return
+    for d in sorted(out.iterdir()):
+        if not (d.is_dir() and re.fullmatch(r"\d{8}", d.name)):
+            continue
+        if d.name not in built:
+            shutil.rmtree(d)
+            continue
+        for f in sorted(d.rglob("*"), reverse=True):  # files before the folders that hold them
+            if f.is_dir():
+                if not any(f.iterdir()):
+                    f.rmdir()
+            elif f.relative_to(d).as_posix() not in built[d.name]:
+                f.unlink()
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args(argv)
-    for date, files in build().items():
+    built = build()
+    remove_stale(args.out, built)
+    for date, files in built.items():
         (args.out / date).mkdir(parents=True, exist_ok=True)
         for name, data in files.items():
             (args.out / date / name).write_text(render(data))
