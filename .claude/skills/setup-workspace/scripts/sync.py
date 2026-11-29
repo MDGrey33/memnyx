@@ -38,7 +38,9 @@ these categories, but never overwrites. One narrow exception: on --apply-all,
 settings.json gets the Memnyx-owned compaction-safeguard hook entries added
 (recognised by their exact command; duplicates of them removed) and a
 statusLine only if no settings scope has one; nothing else in it is changed or
-removed (see _hooks.py).
+removed (see _hooks.py). It also gets the permission allow entries that are new
+in this release, each listed in the plan first; retired entries are reported,
+never removed (see _allow.py).
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ from _common import (
 )
 import launcher  # launcher.write_memnyx_sh regenerates the mmn shell launcher on apply
 import _hooks  # wires the compaction-safeguard hooks into settings.json
+import _allow  # adds newly shipped permission entries to settings.json
 
 SOURCE_REF_REL = ".claude/.source"
 REGISTRY_REL = ".claude/projects-index.json"
@@ -502,6 +505,10 @@ def main() -> None:
         for action in _hooks.wire_settings(workspace, apply=False):
             print(f"  {action}")
         print()
+        print("-- settings.json permissions (new in this release; applied only on --apply-all) --")
+        for action in _allow.sync_allow(workspace, source, apply=False) or ["nothing to add"]:
+            print(f"  {action}")
+        print()
         print_claude_md_memory_advisory(claude_md_missing_memory_include(workspace))
         return
 
@@ -518,6 +525,7 @@ def main() -> None:
 
     layer_actions = reconcile_claude_layers(workspace, source, apply=True) if args.apply_all else []
     hook_actions = _hooks.wire_settings(workspace, apply=True) if args.apply_all else []
+    allow_actions = _allow.sync_allow(workspace, source, apply=True) if args.apply_all else []
     # --apply-all may have restored the @MEMORY include while rewriting the base, so
     # recompute the advisory off post-apply state, not the pre-apply snapshot above.
     missing_includes = claude_md_missing_memory_include(workspace)
@@ -539,6 +547,11 @@ def main() -> None:
         print()
         print("settings.json hooks:")
         for action in hook_actions:
+            print(f"  {action}")
+    if allow_actions:
+        print()
+        print("settings.json permissions:")
+        for action in allow_actions:
             print(f"  {action}")
     if skipped:
         print()

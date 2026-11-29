@@ -62,6 +62,7 @@ from _common import (  # noqa: E402
 )
 import launcher  # noqa: E402  — launcher.write_memnyx_sh writes the mmn shell launcher
 import _hooks  # noqa: E402  — wires the compaction-safeguard hooks into settings.json
+import _allow  # noqa: E402  — adds newly shipped permission entries to settings.json
 
 # Module-level state set by main()
 _WORKSPACE: Path | None = None
@@ -273,6 +274,16 @@ def wire_hooks(created: list, skipped: list) -> None:
             skipped.append(f"settings.json: {action}")
 
 
+def wire_permissions(source: Path, created: list, skipped: list) -> None:
+    """Add the permission entries new in this release to an existing settings.json
+    and record what was offered. A freshly copied one already has them all."""
+    for action in _allow.sync_allow(workspace(), source, apply=not is_dry_run()):
+        if action.startswith("added "):
+            created.append(f"settings.json: {action}")
+        else:
+            skipped.append(f"settings.json: {action}")
+
+
 def claude_base_allows_overlays(skipped: list) -> bool:
     """Whether overlay seeding is safe — true only when the base CLAUDE.md is (or
     will be) layered, recording the skip reason for each held case. A symlinked base
@@ -464,6 +475,7 @@ def main() -> None:
     deploy_other_docs(source, created, skipped)
     deploy_settings(source, created, skipped)
     wire_hooks(created, skipped)
+    wire_permissions(source, created, skipped)
     # Capture before generate_claude_md creates the base: overlays seed only when
     # the base is (or will be) layered. claude_base_allows_overlays records the skip
     # reason for the held cases (legacy monolith, unreadable); a symlinked base is
