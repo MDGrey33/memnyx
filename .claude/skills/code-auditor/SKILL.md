@@ -46,11 +46,20 @@ verification instead of resolving it yourself.
 Do this before anything else; several later steps depend on it.
 
 Walk up from this skill's base directory looking for a workspace marker at
-`<workspace>/.claude/.workspace`. If it exists, read the active session marker to get the scope
-— try `<workspace>/sessions/active/` first, then `<workspace>/projects/*/sessions/active/` —
-and take `project_slug` from its frontmatter. A value of `workspace`, or no marker at all,
+`<workspace>/.claude/.workspace`. If it exists, find this session's marker to get the scope —
+look under `<workspace>/sessions/active/` and `<workspace>/projects/*/sessions/active/` — and
+match it to the current session rather than taking whatever the scan returns. **A candidate is a
+marker whose `session_id` matches this session's**, recalled from context. Resolve the scope only
+on exactly one candidate, and take `project_slug` from its frontmatter: a value of `workspace`
 means workspace scope; anything else means `<workspace>/projects/<slug>/`. Output then goes to
 `<scope>/artifacts/code-auditor/`.
+
+**Zero candidates, or several, leaves the scope unresolved.** A session with no marker of its own
+has zero, however many markers are on disk. A workspace can have several sessions open at once, so
+the first marker a scan returns may belong to another session in another project, and a report
+filed under it is a security report in the wrong project's folder. Do not guess and do not stop:
+write to the stable per-user directory described next, as though there were no workspace, and name
+the path in the report.
 
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
