@@ -1,4 +1,4 @@
-"""Tests for the fixes from the review of the audit-fix commits, and the dashboard
+"""Tests for fixes that came out of a review of this skill, and for the dashboard
 hardening: optional aggregations, missing layer data, capture flags, escaping,
 version parsing, fixture trimming."""
 import json
