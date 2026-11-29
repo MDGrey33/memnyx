@@ -219,3 +219,58 @@ def test_sync_adds_a_new_entry_once_and_respects_its_removal(tmp_path):
     assert f"added permission: {C}" not in report.stdout
     run(tmp_path, src, SYNC_REL, "--workspace", str(ws), "--source", str(src), "--apply-all")
     assert C not in allow_of(ws)
+
+
+# --- review follow-ups -----------------------------------------------------------
+
+def test_a_sync_from_an_older_source_does_not_forget_what_was_offered(tmp_path):
+    ws = make_ws(tmp_path, {"permissions": {"allow": [A]}}, record=[A, B])
+    older = make_source(tmp_path / "old", [A])
+    _allow.sync_allow(ws, older, apply=True)
+    assert record_of(ws) == [A, B]
+    newer = make_source(tmp_path / "new", [A, B])
+    assert _allow.sync_allow(ws, newer, apply=True) == []
+    assert allow_of(ws) == [A]
+
+
+@pytest.mark.parametrize("record_text", ["<<<<<<< HEAD\n", '{"allow": "x"}', "[]"])
+def test_an_unreadable_record_stops_the_step(tmp_path, record_text):
+    src = make_source(tmp_path, [A, B])
+    ws = make_ws(tmp_path, {"permissions": {"allow": [A]}})
+    (ws / _allow.RECORD_REL).write_text(record_text)
+    before = (ws / ".claude/settings.json").read_bytes()
+    actions = _allow.sync_allow(ws, src, apply=True)
+    assert actions[0].startswith("skipped permissions:") and "not readable" in actions[0]
+    assert (ws / ".claude/settings.json").read_bytes() == before
+    assert (ws / _allow.RECORD_REL).read_text() == record_text
+
+
+def test_retired_entry_in_local_settings_is_reported_when_settings_json_is_skipped(tmp_path):
+    src = make_source(tmp_path, [A], retired=[{"entries": [OLD], "reason": WHY}])
+    ws = make_ws(tmp_path, "{oops", local={"permissions": {"allow": [OLD]}})
+    actions = _allow.sync_allow(ws, src, apply=True)
+    assert actions[0].startswith("skipped ")
+    assert any(a.startswith("you may want to remove from .claude/settings.local.json") for a in actions)
+
+
+def test_a_repeated_shipped_entry_is_added_once(tmp_path):
+    src = make_source(tmp_path, [A, B, B])
+    ws = make_ws(tmp_path, {"permissions": {"allow": [A]}})
+    assert _allow.sync_allow(ws, src, apply=True)[:1] == [f"added permission: {B}"]
+    assert allow_of(ws) == [A, B]
+
+
+def test_no_retired_entry_is_still_shipped():
+    """The repo's own lists agree: an entry is retired only once settings.json drops it."""
+    repo = SCRIPTS_DIR.parents[3]
+    shipped = _allow.shipped_allow(repo)
+    still = [e for e, _ in _allow.retired_entries(repo) if e in shipped]
+    assert shipped and not still, still
+
+
+def test_init_dry_run_on_a_new_workspace_adds_nothing(tmp_path):
+    src = build_source(tmp_path)
+    ws = tmp_path / "ws"
+    out = run(tmp_path, src, INIT_REL, "--workspace", str(ws), "--source", str(src), "--dry-run")
+    assert "added permission" not in out.stdout
+    assert "note: no " not in out.stdout

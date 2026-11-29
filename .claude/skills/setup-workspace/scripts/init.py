@@ -277,11 +277,15 @@ def wire_hooks(created: list, skipped: list) -> None:
 def wire_permissions(source: Path, created: list, skipped: list) -> None:
     """Add the permission entries new in this release to an existing settings.json
     and record what was offered. A freshly copied one already has them all."""
+    if is_dry_run() and not (workspace() / ".claude/settings.json").exists():
+        # A real run copies the source's settings.json first, so nothing would be added.
+        skipped.append("settings.json permissions: copied from source, nothing to add")
+        return
     for action in _allow.sync_allow(workspace(), source, apply=not is_dry_run()):
         if action.startswith("added "):
             created.append(f"settings.json: {action}")
         else:
-            skipped.append(f"settings.json: {action}")
+            skipped.append(action)
 
 
 def claude_base_allows_overlays(skipped: list) -> bool:

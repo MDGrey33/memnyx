@@ -6,9 +6,11 @@ call), but settings.json is user-owned and sync never copies over it. This
 module makes three narrow moves, and no others:
 
 1. It adds an entry only when it is new in this release: in the source's
-   `.claude/settings.json` but not in the list recorded at the last init or sync
-   (`.claude/.memnyx-allow-shipped.json`). An entry Memnyx shipped before and the
-   user has since removed is the user's choice, and stays removed.
+   `.claude/settings.json` but not in the record of every entry offered at an
+   earlier init or sync (`.claude/.memnyx-allow-shipped.json`, which only grows,
+   so a sync from an older source clone forgets nothing). An entry Memnyx
+   offered before and the user has since removed stays removed. A record that
+   exists but cannot be read stops the step; it is never taken for "no record".
 2. Every entry it adds is printed, in the plan as well as on apply: an allow
    entry lets something run without asking, so none is added unseen.
 3. It never removes anything. Entries Memnyx has retired are listed in the
@@ -75,12 +77,17 @@ def retired_entries(source: Path) -> list[tuple[str, str]]:
     return out
 
 
-def _read_record(workspace: Path) -> list[str] | None:
-    data = _read_json(workspace / RECORD_REL)
+def _read_record(workspace: Path) -> tuple[list[str] | None, bool]:
+    """(entries, readable). A missing record is (None, True); one that exists but
+    cannot be read is (None, False), and the caller then touches nothing."""
+    path = workspace / RECORD_REL
+    if not path.exists():
+        return None, True
+    data = _read_json(path)
     allow = data.get("allow") if isinstance(data, dict) else None
     if not isinstance(allow, list):
-        return None
-    return [e for e in allow if isinstance(e, str)]
+        return None, False
+    return [e for e in allow if isinstance(e, str)], True
 
 
 def _retired_found(workspace: Path, source: Path, shipped: list[str]) -> list[str]:
@@ -108,23 +115,30 @@ def sync_allow(workspace: Path, source: Path, apply: bool) -> list[str]:
     """Plan (apply=False) or make (apply=True) the allow-list changes.
 
     Returns one human-readable line per action or notice. settings.json is
-    written only when an entry is added; the record is written on every apply
-    that could read settings.json. Never raises on a malformed file.
+    written only when an entry is added; the record whenever it gains an entry.
+    Never raises on a malformed file.
     """
     shipped = shipped_allow(source)
     if shipped is None:
         return [f"skipped permissions: the source has no readable {SOURCE_SETTINGS_REL} allow list"]
+    # Reported whatever happens below: it only reads, and settings.local.json can
+    # hold a retired entry even when settings.json cannot be edited.
+    retired_notices = _retired_found(workspace, source, shipped)
 
     path = workspace / SETTINGS_REL
     data, problem = read_settings(path, "add the permissions by hand")
     if problem:
-        return [problem]
+        return [problem] + retired_notices
     allow = _allow_of(data)
     if allow is None:
-        return [f"skipped {SETTINGS_REL}: `permissions.allow` is not a list; nothing changed"]
+        return [f"skipped {SETTINGS_REL}: `permissions.allow` is not a list; nothing changed"] + retired_notices
 
-    record = _read_record(workspace)
-    new = [e for e in shipped if record is None or e not in record]
+    record, readable = _read_record(workspace)
+    if not readable:
+        return [f"skipped permissions: {RECORD_REL} is not readable; nothing changed. "
+                "Fix or delete it (deleting it means every shipped permission you lack "
+                "counts as new on the next run)"] + retired_notices
+    new = [e for e in dict.fromkeys(shipped) if record is None or e not in record]
     to_add = [e for e in new if e not in allow]
 
     actions = [f"added permission: {e}" for e in to_add]
@@ -140,11 +154,15 @@ def sync_allow(workspace: Path, source: Path, apply: bool) -> list[str]:
             perms = data.setdefault("permissions", {})
             perms["allow"] = allow + to_add
             _write_atomic(path, data)
-        _write_atomic(workspace / RECORD_REL, {
-            "_comment": "Written by /setup-workspace: the allow list Memnyx last offered. "
-                        "Sync adds only entries not in this list.",
-            "allow": shipped,
-        })
+        # The record only grows: a sync from an older source must not forget an
+        # entry a newer one offered, or the next sync would add a removed entry back.
+        offered = list(dict.fromkeys((record or []) + shipped))
+        if offered != record:
+            _write_atomic(workspace / RECORD_REL, {
+                "_comment": "Written by /setup-workspace: every allow entry Memnyx has "
+                            "offered this workspace. Sync adds only entries not in this list.",
+                "allow": offered,
+            })
 
-    actions.extend(_retired_found(workspace, source, shipped))
+    actions.extend(retired_notices)
     return actions
