@@ -135,7 +135,7 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   letter and becomes a quit further in; it passed over a live defect and read as coverage.
   And when a test is *edited* to fix behaviour, ask what it used to forbid: a banner fix
   removed the only assertion about what that render path may not draw, after which a build making a
-  real ceremony announce itself as practice passed every test in the workspace. A test changed
+  live run announce itself as a rehearsal passed every test in the workspace. A test changed
   to assert something new is the likeliest place for a guard to vanish, because the diff looks like an
   improvement.
 
