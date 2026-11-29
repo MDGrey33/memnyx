@@ -109,7 +109,12 @@ post)
         echo
         echo "## The summary as produced"
         echo
-        printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null
+        if command -v jq >/dev/null 2>&1; then
+            printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null \
+                || echo "(the hook input could not be read as JSON, so the summary was not saved)"
+        else
+            echo "(jq is not installed, so the summary was not saved. Install jq to keep it.)"
+        fi
     } >"$f"
     ;;
 resume)

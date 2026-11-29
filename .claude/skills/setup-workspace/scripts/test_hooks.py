@@ -360,6 +360,37 @@ def test_hook_logs_under_workspace_artifacts(tmp_path):
     assert len(logs) == 1 and "kept" in logs[0].read_text()
 
 
+def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input="not json", capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    assert proc.returncode == 0
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1 and "could not be read as JSON" in logs[0].read_text()
+
+
+def test_hook_without_jq_says_the_summary_was_not_saved(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    bin_dir = tmp_path / "bin-without-jq"
+    bin_dir.mkdir()
+    for d in ("/bin", "/usr/bin"):
+        for tool in Path(d).iterdir():
+            if tool.name != "jq" and not (bin_dir / tool.name).exists():
+                (bin_dir / tool.name).symlink_to(tool)
+    proc = subprocess.run(
+        ["/bin/bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "compact_summary": "kept"}),
+        capture_output=True, text=True, env={"PATH": str(bin_dir)},
+    )
+    assert proc.returncode == 0
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1 and "jq is not installed" in logs[0].read_text()
+
+
 @pytest.mark.parametrize("value,shown", [
     ("12", "context 12%"), ("61.9", "context 61%"), ("80", "context 80%"),
     ("1e-05", "context 0%"), ("null", "context –"), ('"abc"', "context –"),
