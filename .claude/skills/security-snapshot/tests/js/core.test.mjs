@@ -11,7 +11,7 @@ test('fmtN formats the same way for every viewer', () => {
 test('fmt abbreviates thousands and millions', () => {
   const run = core();
   assert.equal(run('fmt(999)'), '999');
-  assert.equal(run('fmt(24154)'), '24K');
+  assert.equal(run('fmt(18470)'), '18K');
   assert.equal(run('fmt(1250000)'), '1.3M');
 });
 

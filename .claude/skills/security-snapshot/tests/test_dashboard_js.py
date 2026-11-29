@@ -175,10 +175,10 @@ class TestSectionLinks(unittest.TestCase):
 
 
 def counts(**over):
-    base = {"inspector_ch": ("Inspector critical + high", True, 97555, 24154),
-            "inspector_critical": ("Inspector critical", True, 15514, 3878),
-            "ecr_covered": ("ECR images covered", False, 382, 254),
-            "gh_vuln_critical": ("Dependabot critical", True, 44, 156)}
+    base = {"inspector_ch": ("Inspector critical + high", True, 61320, 18470),
+            "inspector_critical": ("Inspector critical", True, 8140, 2210),
+            "ecr_covered": ("ECR images covered", False, 206, 121),
+            "gh_vuln_critical": ("Dependabot critical", True, 12, 47)}
     base.update(over)
     out = []
     for k, (label, headline, prev, curr) in base.items():
@@ -222,8 +222,8 @@ def mv_fixture(**over):
 class TestVerdictAndWaterfall(unittest.TestCase):
     def test_verdict_carries_the_headline_and_both_factors(self):
         v = mp.page_view(mv_fixture(), "headline")["verdict"]
-        self.assertEqual((v["prev"], v["curr"], v["delta"], v["pct"]), (97555, 24154, -73401, -75.2))
-        self.assertEqual(v["critical"], {"prev": 15514, "curr": 3878})
+        self.assertEqual((v["prev"], v["curr"], v["delta"], v["pct"]), (61320, 18470, -42850, -69.9))
+        self.assertEqual(v["critical"], {"prev": 8140, "curr": 2210})
         self.assertEqual(v["factors"], {"images": [10, 8], "per_image": [100.0, 75.0], "images_ratio": 0.8,
                                         "per_image_ratio": 0.75, "ecr": [1000, 600]})  # ratios from movement.py, not the page
 
@@ -303,9 +303,9 @@ class TestWarnings(unittest.TestCase):
 
     def test_each_flag_is_worded_for_the_reader(self):
         (rise,) = self.view({"kind": "outlier", "key": "gh_vuln_critical"})
-        self.assertEqual(rise["title"], "Dependabot critical rose 254.5% (44 → 156)")
+        self.assertEqual(rise["title"], "Dependabot critical rose 291.7% (12 → 47)")
         (fewer,) = self.view({"kind": "inventory", "key": "ecr_covered"})
-        self.assertEqual(fewer["title"], "34% fewer images scanned (382 → 254)")
+        self.assertEqual(fewer["title"], "41% fewer images scanned (206 → 121)")
         self.assertIn("without any image changing", fewer["body"])
         self.assertNotIn("Why it moved", fewer["body"])  # the note may not exist; the flag must stand alone
         (more,) = self.view({"kind": "inventory", "key": "ecr_covered"}, ecr_covered=("ECR images covered", False, 200, 300))
@@ -418,7 +418,7 @@ class TestNote(unittest.TestCase):
 
     def test_each_block_type_validates_into_its_fields(self):
         bar = {"title": "Per repo", "unit": "critical + high", "series": ["7 Oct", "21 Oct"],
-               "rows": [["svc-01", 15234, 20], ["svc-02", 14280, 36.5]]}
+               "rows": [["svc-01", 9120, 20], ["svc-02", 8460, 36.5]]}
         line = {"title": "Trend", "series": ["C"], "points": [["Sep", 1], ["Oct", 2]]}
         n = self.note(fence("bar", bar), fence("line", line), fence("stat", {"value": 1234567, "label": "n"}),
                       fence("callout", {"title": "t", "body": "b"}))

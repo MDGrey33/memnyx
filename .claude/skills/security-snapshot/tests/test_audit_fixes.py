@@ -1,4 +1,4 @@
-"""Tests for the fixes from the e2a9c99..HEAD audit: transport errors, ARM hosts,
+"""Tests for fixes that came out of an audit of this skill: transport errors, ARM hosts,
 share arithmetic, lever totals, the held-layer gap, rises from zero, escaping."""
 import sys
 import unittest

@@ -6,31 +6,31 @@ import { load, snapshot, ChartStub } from './harness.mjs';
 const FILES = ['core.js', 'app.js', 'moved.js'];
 
 const view = (o = {}) => ({
-  verdict: { label: 'Inspector critical + high', prev: 97555, curr: 24154, delta: -73401, pct: -75.2,
-             critical: { prev: 15514, curr: 3878 }, factors: { images: [381, 216], per_image: [255.8, 111.4],
-                                                                 images_ratio: 0.5, per_image_ratio: 0.436, ecr: [97474, 24054] } },
-  warnings: [{ kind: 'inventory', title: '34% fewer images scanned (382 → 254)', body: 'Part of the fall is fewer images kept.' }],
-  waterfall: { start: 97474, end: 24054, steps: [{ label: 'Kernel headers', delta: -47668 }, { label: 'OS packages', delta: -25752 }] },
+  verdict: { label: 'Inspector critical + high', prev: 61320, curr: 18470, delta: -42850, pct: -69.9,
+             critical: { prev: 8140, curr: 2210 }, factors: { images: [204, 118], per_image: [300.1, 156.2],
+                                                                 images_ratio: 0.5, per_image_ratio: 0.52, ecr: [61210, 18430] } },
+  warnings: [{ kind: 'inventory', title: '41% fewer images scanned (206 → 121)', body: 'Part of the fall is fewer images kept.' }],
+  waterfall: { start: 61210, end: 18430, steps: [{ label: 'Kernel headers', delta: -27150 }, { label: 'OS packages', delta: -15630 }] },
   note: { lead: 'LEAD-TEXT', blocks: [
-    { type: 'stat', value: '−54k', label: 'slim images', sub: '12 Oct', tone: 'fix' },
-    { type: 'stat', value: '≈15k', label: 'retention', sub: null, tone: 'inventory' },
+    { type: 'stat', value: '−27k', label: 'slim images', sub: '3 Feb', tone: 'fix' },
+    { type: 'stat', value: '≈9k', label: 'retention', sub: null, tone: 'inventory' },
     { type: 'html', html: '<h3>Slim images</h3><p>CARD-BODY</p>' },
     { type: 'bar', title: 'The four slim repos', unit: 'critical + high', series: ['7 Oct', '21 Oct'], tone: null,
-      rows: [['svc-01', 15234, 20], ['svc-02', 14280, 36]] },
+      rows: [['svc-01', 9120, 20], ['svc-02', 8460, 36]] },
     { type: 'stat', value: '33', label: 'out of scanning', sub: null, tone: 'gap' },
-    { type: 'line', title: 'Dependabot critical', unit: null, series: ['Critical'], points: [['23 Sep', 41], ['21 Oct', 156]] },
+    { type: 'line', title: 'Dependabot critical', unit: null, series: ['Critical'], points: [['23 Sep', 12], ['21 Oct', 47]] },
     { type: 'callout', title: 'Coverage gap', tone: 'gap', html: '<p>CALLOUT-BODY</p>' },
     { type: 'error', message: "stat block: 'value' must be text" }] },
   levers: [
-    { key: 'kernel_headers', title: 'Remove kernel headers', owner: 'Service team', how: 'Use slim.', removes: 9788, running: 416, share: 40.5, more: 0,
-      items: [{ kind: 'repo', name: 'ns-1/svc-03', ch: 3904, detail: 'Ubuntu 22.04' },
+    { key: 'kernel_headers', title: 'Remove kernel headers', owner: 'Service team', how: 'Use slim.', removes: 7460, running: 310, share: 40.4, more: 0,
+      items: [{ kind: 'repo', name: 'ns-1/svc-03', ch: 2980, detail: 'Ubuntu 22.04' },
               { kind: 'repo', name: 'ns-1/a', ch: 3 }, { kind: 'repo', name: 'ns-1/b', ch: 2 },
               { kind: 'repo', name: 'ns-1/c', ch: 1 }, { kind: 'repo', name: 'ns-1/d', ch: 1 }] },
-    { key: 'dependabot_dependencies', title: 'Merge Dependabot', owner: 'Service team', how: 'Merge.', removes: 7338, share: 30.4, more: 3,
-      items: [{ kind: 'package', name: '@grpc/grpc-js', ch: 234, detail: 'node', dependabot: true }] },
-    { key: 'base_layers', title: 'Refresh base', owner: 'Base image owner', how: 'Rebuild.', removes: 5162, share: 21.4, more: 0,
-      items: [{ kind: 'layer', name: '24cced70ec2b', ch: 3020, detail: '121 images · 24 repos' }] }],
-  repos: [{ repo: 'ns-1/svc-01', delta: -15214 }, { repo: 'ns-1/svc-04', delta: 40 }],
+    { key: 'dependabot_dependencies', title: 'Merge Dependabot', owner: 'Service team', how: 'Merge.', removes: 5210, share: 28.2, more: 3,
+      items: [{ kind: 'package', name: '@example/rpc-js', ch: 190, detail: 'node', dependabot: true }] },
+    { key: 'base_layers', title: 'Refresh base', owner: 'Base image owner', how: 'Rebuild.', removes: 3640, share: 19.7, more: 0,
+      items: [{ kind: 'layer', name: 'ab12cd34ef56', ch: 2210, detail: '88 images · 19 repos' }] }],
+  repos: [{ repo: 'ns-1/svc-01', delta: -9100 }, { repo: 'ns-1/svc-04', delta: 40 }],
   ...o,
 });
 const headline = o => { const v = view(o); delete v.levers; delete v.repos; return v; };
@@ -39,12 +39,12 @@ const MOVED = {
   '20261021': [
     { basis: '20261007', kind: 'previous', file: 'movement.md', detail: 'full', on_disk: true, view: view() },
     { basis: '20260909', kind: '30-day', file: 'movement-vs-20260909.md', detail: 'full', on_disk: false,
-      view: view({ verdict: { ...view().verdict, prev: 63426, delta: -39272, pct: -61.9 }, note: null }) },
+      view: view({ verdict: { ...view().verdict, prev: 44910, delta: -26440, pct: -58.9 }, note: null }) },
   ],
   '20261007': [
     { basis: '20260923', kind: 'previous', file: 'movement.md', detail: 'headline', on_disk: true,
-      view: headline({ verdict: { ...view().verdict, prev: 78449, curr: 97555, delta: 19106, pct: 24.4 },
-                       waterfall: { start: 78449, end: 97555, steps: [{ label: 'Kernel headers', delta: 19106 }] } }) },
+      view: headline({ verdict: { ...view().verdict, prev: 49710, curr: 61320, delta: 11610, pct: 23.4 },
+                       waterfall: { start: 49710, end: 61320, steps: [{ label: 'Kernel headers', delta: 11610 }] } }) },
     { basis: '20260826', kind: '30-day', file: 'movement-vs-20260826.md', detail: 'headline', on_disk: false,
       view: headline({ note: null }) },
   ],
@@ -66,16 +66,16 @@ test('opens on the previous-snapshot comparison: verdict, factors, warnings, not
   assert.match(h, /class="mv-basis active" data-basis="20261007"/);
   assert.match(h, /Previous snapshot · 2026-10-07/);
   assert.match(h, /30 days · 2026-09-09/);
-  assert.match(h, /mv-big mv-good">↓ 75\.2%/);
-  assert.match(h, /97,555<\/b> → <b>24,154<\/b> · 73,401 fewer/);
-  assert.match(h, /critical alone 15,514 → 3,878/);
-  assert.match(h, /Images with findings[\s\S]*381 → 216<small>×0\.50/);  // the payload's ratio, deliberately not 216 / 381
-  assert.match(h, /mv-v mv-good">255\.8 → 111\.4/);  // fewer findings per image is the remediation
-  assert.match(h, /34% fewer images scanned/);
+  assert.match(h, /mv-big mv-good">↓ 69\.9%/);
+  assert.match(h, /61,320<\/b> → <b>18,470<\/b> · 42,850 fewer/);
+  assert.match(h, /critical alone 8,140 → 2,210/);
+  assert.match(h, /Images with findings[\s\S]*204 → 118<small>×0\.50/);  // the payload's ratio, deliberately not 118 / 204
+  assert.match(h, /mv-v mv-good">300\.1 → 156\.2/);  // fewer findings per image is the remediation
+  assert.match(h, /41% fewer images scanned/);
   assert.match(h, /LEAD-TEXT[\s\S]*mvWaterfall[\s\S]*CARD-BODY/);  // the verdict sentence sits above the chart
-  assert.match(h, /Critical \+ high by package, by what fixes them<\/h4>[\s\S]*97,474 → 24,054, all resource types\. A finding that names two packages counts in both/);
+  assert.match(h, /Critical \+ high by package, by what fixes them<\/h4>[\s\S]*61,210 → 18,430, all resource types\. A finding that names two packages counts in both/);
   assert.match(h, /Critical \+ high per image<\/div>/);
-  assert.match(h, /ECR images hold 97,474 → 24,054 of the total: images with findings × critical \+ high\s+per image\. The rest is EC2 and Lambda\./);
+  assert.match(h, /ECR images hold 61,210 → 18,430 of the total: images with findings × critical \+ high\s+per image\. The rest is EC2 and Lambda\./);
   assert.match(h, /Ranked by today's critical \+ high naming the packages each change fixes\. Some overlap: a finding can name more than one package/);
   assert.doesNotMatch(h, /is the remediation|without fixing anything/);
   for (const s of ['Why it moved', 'What to fix next', 'Biggest moves by repo']) {
@@ -89,15 +89,15 @@ test('the 30-day basis shows its own verdict and says no note is written', () =>
   const { run } = page();
   const h = html(run, '20261021', '20260909');
   assert.match(h, /class="mv-basis active" data-basis="20260909"/);
-  assert.match(h, /↓ 61\.9%/);
+  assert.match(h, /↓ 58\.9%/);
   assert.match(h, /No "Why it moved" note written for this comparison yet/);
   assert.match(h, /20261021\/movement-vs-20260909\.md is not written yet \(emit_movement\.py --date 20261021 writes it\)/);
 });
 
 test('a rise is red and says more', () => {
   const h = html(page().run, '20261007');
-  assert.match(h, /mv-big mv-bad">↑ 24\.4%/);
-  assert.match(h, /19,106 more/);
+  assert.match(h, /mv-big mv-bad">↑ 23\.4%/);
+  assert.match(h, /11,610 more/);
 });
 
 test('no movement says no change, not "0 more"', () => {
@@ -111,12 +111,12 @@ test('no movement says no change, not "0 more"', () => {
 test('the note draws its blocks in order; consecutive stats share a row', () => {
   const h = html(page().run);
   const note = h.slice(h.indexOf('class="mv-note"'));
-  const order = ['−54k', '≈15k', 'CARD-BODY', 'mvNote3', '33', 'mvNote5', 'CALLOUT-BODY', 'could not be shown'].map(s => note.indexOf(s));
+  const order = ['−27k', '≈9k', 'CARD-BODY', 'mvNote3', '33', 'mvNote5', 'CALLOUT-BODY', 'could not be shown'].map(s => note.indexOf(s));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(order.every(i => i >= 0));
   const rows = note.match(/<div class="mv-stats-row">/g);
-  assert.equal(rows.length, 2);  // −54k and ≈15k together; 33 on its own after the bar
-  assert.match(note, /mv-stats-row"><div class="mv-stat-block mv-tone-fix"><div class="mv-stat-v">−54k[\s\S]*12 Oct[\s\S]*mv-tone-inventory/);
+  assert.equal(rows.length, 2);  // −27k and ≈9k together; 33 on its own after the bar
+  assert.match(note, /mv-stats-row"><div class="mv-stat-block mv-tone-fix"><div class="mv-stat-v">−27k[\s\S]*3 Feb[\s\S]*mv-tone-inventory/);
   assert.match(note, /mv-callout mv-tone-gap"><b>Coverage gap<\/b><div class="mv-md"><p>CALLOUT-BODY/);
   assert.match(note, /mv-block-error">This block could not be shown: stat block: &#39;value&#39; must be text/);
   assert.match(note, /<h4>The four slim repos<\/h4><div class="mv-sub">critical \+ high/);
@@ -124,16 +124,16 @@ test('the note draws its blocks in order; consecutive stats share a row', () => 
 
 test('a linked stat is a button to its section; clicking it scrolls there and highlights it', () => {
   const v = view({ note: { lead: '', blocks: [
-    { type: 'stat', value: '≈54k', label: 'slim', sub: null, tone: 'fix', target: 'mv-s-slim' },
+    { type: 'stat', value: '≈27k', label: 'slim', sub: null, tone: 'fix', target: 'mv-s-slim' },
     { type: 'stat', value: '2', label: 'plain', sub: null, tone: null },
     { type: 'html', html: '<h3 id="mv-s-slim">Slim</h3>' }] } });
   const { run, dom } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   const h = html(run);
   assert.match(h, /<button class="mv-stat-block mv-tone-fix mv-stat-link" type="button" data-target="mv-s-slim" onclick="mvJump\(this\.dataset\.target\)"/);
-  assert.match(h, /data-target="mv-s-slim"[^>]*><div class="mv-stat-idx">1<\/div><div class="mv-stat-body"><div class="mv-stat-v">≈54k/);
+  assert.match(h, /data-target="mv-s-slim"[^>]*><div class="mv-stat-idx">1<\/div><div class="mv-stat-body"><div class="mv-stat-v">≈27k/);
   assert.match(h, /Why ↓<\/div><\/div><\/button>/);
   assert.match(h, /<div class="mv-stat-block mv-tone-none"><div class="mv-stat-v">2/);  // no link: not a button
-  assert.doesNotMatch(h, /mv-stat-wide"[^>]*><div class="mv-stat-v">≈54k/);  // short values keep the full size
+  assert.doesNotMatch(h, /mv-stat-wide"[^>]*><div class="mv-stat-v">≈27k/);  // short values keep the full size
   const heading = dom.byId('mv-s-slim');
   let scrolled = 0;
   heading.scrollIntoView = () => { scrolled += 1; };
@@ -146,7 +146,7 @@ test('a linked stat is a button to its section; clicking it scrolls there and hi
 test('linked stats are numbered in order, and each section takes its number and tone', () => {
   const st = (value, target, tone) => ({ type: 'stat', value, label: 'l', sub: null, tone, target });
   const v = view({ note: { lead: '', blocks: [
-    st('≈54k', 'mv-s-a', 'fix'), st('9', null, null), st('≈15k', 'mv-s-b', 'inventory'),
+    st('≈27k', 'mv-s-a', 'fix'), st('9', null, null), st('≈9k', 'mv-s-b', 'inventory'),
     { type: 'html', html: '<h3 id="mv-s-a">A</h3><h3 id="mv-s-b">B</h3>' }] } });
   const { run, dom } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   const h = html(run);
@@ -159,9 +159,9 @@ test('linked stats are numbered in order, and each section takes its number and 
 });
 
 test('a long stat value takes the smaller size so it stays on one line', () => {
-  const v = view({ note: { lead: '', blocks: [{ type: 'stat', value: '54,635 → 396', label: 'x', sub: null, tone: 'fix' }] } });
+  const v = view({ note: { lead: '', blocks: [{ type: 'stat', value: '31,480 → 275', label: 'x', sub: null, tone: 'fix' }] } });
   const { run } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
-  assert.match(html(run), /mv-stat-block mv-tone-fix mv-stat-wide"><div class="mv-stat-v">54,635 → 396/);
+  assert.match(html(run), /mv-stat-block mv-tone-fix mv-stat-wide"><div class="mv-stat-v">31,480 → 275/);
 });
 
 test('a stat target is escaped where it reaches the markup', () => {
@@ -207,17 +207,17 @@ test('levers rank, show their share and give each item its actions', () => {
   const h = html(page().run);
   assert.match(h, /mv-rank">1<\/div><div><h3>Remove kernel headers/);
   assert.match(h, /mv-rank">2<\/div><div><h3>Merge Dependabot/);
-  assert.match(h, /mv-pct">40\.5%<\/div><div class="mv-bar"><i style="width:40\.5%">/);
+  assert.match(h, /mv-pct">40\.4%<\/div><div class="mv-bar"><i style="width:40\.4%">/);
   const ocr = h.slice(h.indexOf('ns-1/svc-03'), h.indexOf('ns-1/svc-03') + 1500);
   assert.match(ocr, /href="https:\/\/github\.com\/example-org\/svc-03"/);  // ECR repo → GitHub repo by basename
   assert.match(ocr, /href="https:\/\/eu-west-2\.console\.aws\.amazon\.com\/inspector\/v2\/home\?region=eu-west-2#\/findings\?by=repository"/);
   assert.match(ocr, /data-copy="ns-1\/svc-03"/);
   assert.match(h, /<summary>1 more<\/summary>/);     // five items, four shown
   assert.match(h, /and 3 more not shown/);
-  const grpc = h.slice(h.indexOf('@grpc/grpc-js'), h.indexOf('@grpc/grpc-js') + 1500);
-  assert.match(grpc, /github\.com\/pulls\?q=is%3Aopen%20is%3Apr%20org%3Aexample-org%20author%3Aapp%2Fdependabot%20%40grpc%2Fgrpc-js/);
-  assert.match(grpc, /github\.com\/orgs\/example-org\/security\/alerts\/dependabot\?q=is%3Aopen%20package%3A%40grpc%2Fgrpc-js/);
-  const at = h.indexOf('24cced70ec2b'), layer = h.slice(at, h.indexOf('</div></div>', h.indexOf('mv-acts', at)));
+  const rpc = h.slice(h.indexOf('@example/rpc-js'), h.indexOf('@example/rpc-js') + 1500);
+  assert.match(rpc, /github\.com\/pulls\?q=is%3Aopen%20is%3Apr%20org%3Aexample-org%20author%3Aapp%2Fdependabot%20%40example%2Frpc-js/);
+  assert.match(rpc, /github\.com\/orgs\/example-org\/security\/alerts\/dependabot\?q=is%3Aopen%20package%3A%40example%2Frpc-js/);
+  const at = h.indexOf('ab12cd34ef56'), layer = h.slice(at, h.indexOf('</div></div>', h.indexOf('mv-acts', at)));
   assert.match(layer, /Inspector/);
   assert.doesNotMatch(layer, /data-copy|GitHub/);   // a layer has no repo and no name to paste
 });
@@ -225,7 +225,7 @@ test('levers rank, show their share and give each item its actions', () => {
 test('a lever says how much sits on running images, and only when that was measured', () => {
   const h = html(page().run);
   const kernel = h.slice(h.indexOf('Remove kernel headers'), h.indexOf('Merge Dependabot'));
-  assert.match(kernel, /9,788 critical \+ high · <span data-running>416 on running images<\/span>/);
+  assert.match(kernel, /7,460 critical \+ high · <span data-running>310 on running images<\/span>/);
   const dep = h.slice(h.indexOf('Merge Dependabot'), h.indexOf('Refresh base'));
   assert.doesNotMatch(dep, /data-running/);
 });
@@ -241,7 +241,7 @@ test('charts: trend from TREND_START, waterfall steps, repo movers coloured by d
   assert.deepEqual(charts[0].config.data.labels, ['20260909', '20260923', '20261007', '20261021']);
   const wf = charts[1].config.data;
   assert.deepEqual(wf.labels, ['7 Oct', 'Kernel headers', 'OS packages', '21 Oct']);
-  assert.deepEqual(wf.datasets[0].data, [[0, 97474], [49806, 97474], [24054, 49806], [0, 24054]]);
+  assert.deepEqual(wf.datasets[0].data, [[0, 61210], [34060, 61210], [18430, 34060], [0, 18430]]);
   assert.deepEqual(charts[4].config.data.datasets[0].backgroundColor, ['#22c55e', '#ef4444']);
   assert.match(run("movedTrendCaption('20261021')"), /9 Sept <b>240<\/b>[\s\S]*peak 21 Oct <b>600<\/b>[\s\S]*now <b>600<\/b>/);
   assert.deepEqual(charts[0].config.data.datasets[0].data, [240, 360, 480, 600]);
@@ -255,12 +255,12 @@ test('the note\'s bar and line blocks become charts with their own series', () =
   assert.equal(bar.type, 'bar');
   assert.deepEqual(bar.data.labels, ['svc-01', 'svc-02']);
   assert.deepEqual(bar.data.datasets.map(d => [d.label, d.data, d.backgroundColor]),
-                   [['7 Oct', [15234, 14280], '#64748b'], ['21 Oct', [20, 36], '#146bfa']]);  // oldest first: grey, then blue
+                   [['7 Oct', [9120, 8460], '#64748b'], ['21 Oct', [20, 36], '#146bfa']]);  // oldest first: grey, then blue
   assert.equal(bar.options.plugins.legend.display, true);
   assert.equal(bar.options.indexAxis, 'x');
   const line = charts.mvNote5;
   assert.equal(line.type, 'line');
-  assert.deepEqual(line.data.datasets[0].data, [41, 156]);
+  assert.deepEqual(line.data.datasets[0].data, [12, 47]);
   assert.equal(line.options.plugins.legend.display, false);  // one series needs no legend
 });
 
@@ -277,7 +277,7 @@ test('a rising waterfall step is red and spans upward', () => {
   const { run } = page();
   const charts = JSON.parse(run("JSON.stringify(movedCharts('20261007', null))"));
   const wf = charts.find(c => c.id === 'mvWaterfall').config.data;
-  assert.deepEqual(wf.datasets[0].data, [[0, 78449], [78449, 97555], [0, 97555]]);
+  assert.deepEqual(wf.datasets[0].data, [[0, 49710], [49710, 61320], [0, 61320]]);
   assert.equal(wf.datasets[0].backgroundColor[1], '#ef4444');
 });
 
@@ -301,10 +301,10 @@ test('the copy button puts the name on the clipboard and shows a tick', () => {
 test('picking a basis renders it and puts it in the URL', () => {
   const { run, dom } = page();
   run("switchTab(document.getElementById('btn-moved'), 'moved')");
-  assert.match(dom.els.movedPanel.innerHTML, /↓ 75\.2%/);
+  assert.match(dom.els.movedPanel.innerHTML, /↓ 69\.9%/);
   assert.equal(dom.history.replaced.at(-1), '#moved/20261021');
   run("selectMovedBasis('20260909')");
-  assert.match(dom.els.movedPanel.innerHTML, /↓ 61\.9%/);
+  assert.match(dom.els.movedPanel.innerHTML, /↓ 58\.9%/);
   assert.equal(dom.history.replaced.at(-1), '#moved/20261021/20260909');
 });
 
@@ -321,7 +321,7 @@ test('a link without a basis returns the tab to the previous-snapshot comparison
   run("applyHash('#moved/20261021/20260909')");
   run("applyHash('#moved/20261021')");
   assert.equal(run('movedBasis'), null);
-  assert.match(dom.els.movedPanel.innerHTML, /↓ 75\.2%/);
+  assert.match(dom.els.movedPanel.innerHTML, /↓ 69\.9%/);
 });
 
 test('a link to another tab leaves the picked basis alone', () => {
