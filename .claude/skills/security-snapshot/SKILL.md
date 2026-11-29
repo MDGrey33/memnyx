@@ -269,13 +269,13 @@ a gap the reader must not miss. The fixed panels (verdict, waterfall, What to fi
 repo movers) are drawn from the data every time; do not repeat them.
 
 ````markdown
-**Inspector critical + high fell 75% (97,555 → 24,154). About three quarters is remediation.**
+**Inspector critical + high fell 70% (61,320 → 18,470). About three quarters is remediation.**
 
-### Four repos moved to slim runtime images on 12 Oct
+### Four repos moved to slim runtime images on 3 Feb
 ```stat
-{"value": "−54k", "label": "critical + high removed", "tone": "fix"}
+{"value": "−27k", "label": "critical + high removed", "tone": "fix"}
 ```
-Their final stage now runs on a slim base. [svc-01](https://github.com/<org>/svc-01) went 15,234 → 20.
+Their final stage now runs on a slim base. [svc-01](https://github.com/<org>/svc-01) went 9,120 → 20.
 ````
 
 Engineers act on the note, so write it plainly. Under about one screen. When nothing

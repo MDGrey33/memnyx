@@ -156,7 +156,7 @@ class TestSectionLinks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no unique section id"):
             bd.panel_links('<div class="card-title">—</div>')
         with self.assertRaisesRegex(ValueError, "no unique section id"):
-            bd.panel_links('<div class="card-title">20261116</div>')  # would read as a basis
+            bd.panel_links('<div class="card-title">20300304</div>')  # would read as a basis
 
     def test_the_published_url_comes_from_the_deploy_config_and_only_if_it_is_apps_script(self):
         url = "https://script.google.com/macros/s/AKfy-DEPLOY_1/exec"
@@ -329,27 +329,27 @@ def fence(kind, body):
 class TestNote(unittest.TestCase):
     ALLOW = staticmethod(mp.link_policy("acme-org", "eu-west-2"))
 
-    def note(self, *parts, lead="**Fell 75%.**"):
+    def note(self, *parts, lead="**Fell 70%.**"):
         return mp.note_view("## Why it moved\n\n" + lead + "\n\n" + "\n\n".join(parts), self.ALLOW)
 
     def test_lead_then_blocks_in_the_order_written(self):
-        n = self.note("### Slim images", fence("stat", {"value": "−54k", "label": "removed", "tone": "fix"}),
+        n = self.note("### Slim images", fence("stat", {"value": "−27k", "label": "removed", "tone": "fix"}),
                       "Their final stage is slim.", fence("callout", {"title": "Gap", "tone": "gap", "body": "33 **images**."}))
-        self.assertEqual(n["lead"], "<strong>Fell 75%.</strong>")
+        self.assertEqual(n["lead"], "<strong>Fell 70%.</strong>")
         self.assertEqual([b["type"] for b in n["blocks"]], ["html", "stat", "html", "callout"])
         self.assertEqual(n["blocks"][0]["html"], '<h3 id="mv-s-slim-images">Slim images</h3>')  # a note's ### is a section
-        self.assertEqual(n["blocks"][1], {"type": "stat", "value": "−54k", "label": "removed", "sub": None, "tone": "fix", "link": None})
+        self.assertEqual(n["blocks"][1], {"type": "stat", "value": "−27k", "label": "removed", "sub": None, "tone": "fix", "link": None})
         self.assertEqual(n["blocks"][3]["html"], "<p>33 <strong>images</strong>.</p>")
 
     def test_the_lead_ends_at_a_heading_list_or_table_without_a_blank_line(self):
         for after, kind in (("### Kernel headers\nThey left.", "<h3"), ("- a bullet", "<ul>"), ("| a | b |\n|---|---|\n| 1 | 2 |", "<table")):
             with self.subTest(after=after):
-                n = mp.note_view("Fell 75%.\n" + after, self.ALLOW)
-                self.assertEqual(n["lead"], "Fell 75%.")
+                n = mp.note_view("Fell 70%.\n" + after, self.ALLOW)
+                self.assertEqual(n["lead"], "Fell 70%.")
                 self.assertTrue(n["blocks"][0]["html"].startswith(kind), n["blocks"][0]["html"])
 
     def test_a_lead_over_several_lines_is_one_sentence(self):
-        self.assertEqual(mp.note_view("Fell 75%,\nmostly remediation.\n\nMore.", self.ALLOW)["lead"], "Fell 75%, mostly remediation.")
+        self.assertEqual(mp.note_view("Fell 70%,\nmostly remediation.\n\nMore.", self.ALLOW)["lead"], "Fell 70%, mostly remediation.")
 
     def test_a_line_starting_with_a_hash_number_stays_in_the_lead(self):
         n = mp.note_view("Fell 40%, mostly the base image bump in\n#482 and the follow-up.", self.ALLOW)
@@ -357,8 +357,8 @@ class TestNote(unittest.TestCase):
         self.assertEqual(n["blocks"], [])
 
     def test_a_comment_over_several_lines_is_never_shown(self):
-        n = mp.note_view("<!--\nauthor note\n-->\nFell 75%.\n\nBody.\n\n<!--\nsecret draft\n-->\n\nMore.", self.ALLOW)
-        self.assertEqual(n["lead"], "Fell 75%.")
+        n = mp.note_view("<!--\nauthor note\n-->\nFell 70%.\n\nBody.\n\n<!--\nsecret draft\n-->\n\nMore.", self.ALLOW)
+        self.assertEqual(n["lead"], "Fell 70%.")
         self.assertNotIn("author", json.dumps(n))
         self.assertNotIn("secret", json.dumps(n))
         self.assertNotIn("--&gt;", json.dumps(n))
@@ -412,12 +412,12 @@ class TestNote(unittest.TestCase):
         self.assertEqual([b["type"] for b in n["blocks"]], ["error", "html"])  # ``` does not close ````
 
     def test_a_comment_before_the_lead_is_not_shown_as_the_lead(self):
-        n = mp.note_view("<!-- draft: check counts -->\nFell 75%.\n\nMore.", self.ALLOW)
-        self.assertEqual(n["lead"], "Fell 75%.")
+        n = mp.note_view("<!-- draft: check counts -->\nFell 70%.\n\nMore.", self.ALLOW)
+        self.assertEqual(n["lead"], "Fell 70%.")
         self.assertNotIn("draft", json.dumps(n))
 
     def test_each_block_type_validates_into_its_fields(self):
-        bar = {"title": "Per repo", "unit": "critical + high", "series": ["7 Oct", "21 Oct"],
+        bar = {"title": "Per repo", "unit": "critical + high", "series": ["21 Jan", "4 Feb"],
                "rows": [["svc-01", 9120, 20], ["svc-02", 8460, 36.5]]}
         line = {"title": "Trend", "series": ["C"], "points": [["Sep", 1], ["Oct", 2]]}
         n = self.note(fence("bar", bar), fence("line", line), fence("stat", {"value": 1234567, "label": "n"}),
@@ -525,7 +525,7 @@ class TestNote(unittest.TestCase):
         self.assertIsNone(mp.note_view(""))
 
     def test_a_stat_links_to_a_section_heading_by_its_text(self):
-        n = self.note(fence("stat", {"value": "≈54k", "label": "slim", "link": "four repos went **slim**"}),
+        n = self.note(fence("stat", {"value": "≈27k", "label": "slim", "link": "four repos went **slim**"}),
                       fence("stat", {"value": "1", "label": "x"}),
                       "### Four repos went slim", "Text.", "### Four repos went slim", "Again.",
                       "### Four repos went slim", "Third.")

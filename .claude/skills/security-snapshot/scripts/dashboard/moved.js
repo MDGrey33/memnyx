@@ -103,7 +103,7 @@ function mvNote(note) {
       // Python from [a-z0-9-] only and is escaped here anyway.
       const tag = b.target ? 'button' : 'div';
       const go = b.target ? ` type="button" data-target="${esc(b.target)}" onclick="mvJump(this.dataset.target)" title="Go to the explanation"` : '';
-      // A long value ("54,635 → 396") takes a smaller size so it stays on one line.
+      // A long value ("31,480 → 275") takes a smaller size so it stays on one line.
       const wide = String(b.value).length > 8 ? ' mv-stat-wide' : '';
       const body = `<div class="mv-stat-v">${esc(b.value)}</div><div class="mv-stat-l">${esc(b.label)}</div>` +
         (b.sub ? `<div class="mv-stat-s">${esc(b.sub)}</div>` : '');

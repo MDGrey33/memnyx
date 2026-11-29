@@ -8,7 +8,7 @@ reader can switch between dates without regenerating the file.
 
 Usage:
     python3 build_dashboard.py              # auto-detect latest correlation-*.json
-    python3 build_dashboard.py correlation-20260512.json
+    python3 build_dashboard.py correlation-20300121.json
 
 Output: security-dashboard.html — single file, all snapshot data embedded
         (no backend); chart and font libraries load from CDN, so rendering
@@ -734,7 +734,7 @@ def fill_placeholders(template, subs):
 def main():
     parser = argparse.ArgumentParser(description="Build security dashboard from correlation JSON")
     parser.add_argument("correlation_file", nargs="?",
-                        help="Correlation JSON path relative to reports_dir, e.g. '20260525/correlation.json' (default: latest)")
+                        help="Correlation JSON path relative to reports_dir, e.g. '20300121/correlation.json' (default: latest)")
     parser.add_argument("--reports-dir", help="Directory for snapshot read/write (overrides $SECURITY_SNAPSHOT_REPORTS_DIR)")
     args = parser.parse_args()
 

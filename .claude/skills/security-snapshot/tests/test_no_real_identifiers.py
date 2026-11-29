@@ -107,7 +107,7 @@ class TestNoRealIdentifiers(unittest.TestCase):
 
     def test_the_collector_reads_every_snapshot_and_both_captures(self):
         with tempfile.TemporaryDirectory() as d:
-            for date, ecr, gh in (("20260901", "acme/svc-old-one", "svc-gh-only"), ("20261001", "acme/svc-new-one", "single")):
+            for date, ecr, gh in (("20300901", "acme/svc-old-one", "svc-gh-only"), ("20301001", "acme/svc-new-one", "single")):
                 (Path(d) / date).mkdir()
                 (Path(d) / date / "raw.json").write_text(json.dumps(
                     {"account": "999988887777", "repositories": [{"repositoryAggregation": {"repository": ecr}}]}))

@@ -21,7 +21,7 @@ leads report from it.
    only one stat may link to each; anything else shows as an error. A stat
    without a `link` is not numbered.
 3. One section per driver, largest first: a `###` heading that states the
-   conclusion ("Four repos moved to slim images on 12 Oct"), then a `stat` with
+   conclusion ("Four repos moved to slim images on 3 Feb"), then a `stat` with
    its size where it has one, then the evidence in whatever form shows it
    best, then the action if there is one.
 4. Anything the reader must not miss and that is not a driver (a coverage gap,
@@ -56,17 +56,17 @@ always a block, so a code sample shows as an error: quote a command inline in
 
 ````markdown
 ```stat
-{"value": "−54k", "label": "critical + high removed", "sub": "4 repos, 12 Oct", "tone": "fix",
- "link": "Four repos moved to slim images on 12 Oct"}
+{"value": "−27k", "label": "critical + high removed", "sub": "4 repos, 3 Feb", "tone": "fix",
+ "link": "Four repos moved to slim images on 3 Feb"}
 ```
 
 ```bar
-{"title": "Critical + high per repo", "unit": "critical + high", "series": ["7 Oct", "21 Oct"],
- "rows": [["svc-01", 15234, 20], ["svc-02", 14280, 36]]}
+{"title": "Critical + high per repo", "unit": "critical + high", "series": ["21 Jan", "4 Feb"],
+ "rows": [["svc-01", 9120, 20], ["svc-02", 8460, 36]]}
 ```
 
 ```line
-{"title": "Dependabot critical", "series": ["Critical"], "points": [["23 Sep", 41], ["7 Oct", 44], ["21 Oct", 156]]}
+{"title": "Dependabot critical", "series": ["Critical"], "points": [["8 Jan", 12], ["21 Jan", 15], ["4 Feb", 47]]}
 ```
 
 ```callout
