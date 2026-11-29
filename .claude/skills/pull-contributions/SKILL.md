@@ -28,7 +28,7 @@ You are integrating generalized contributions from a project into Memnyx. This s
    /sanitizer <contributions-folder-path> --check --mode=boilerplate
    ```
    - Verdict `CLEAN` → proceed.
-   - Verdict `FINDINGS_PRESENT` → **halt**. Surface the sanitizer report. Do NOT pull any contribution with findings. Ask the user to run `/sanitizer <path> --apply` in the source project to fix, then re-run this skill.
+   - Verdict `FINDINGS_PRESENT` → **halt**. Surface the per-category counts and the report path, not the findings: they stay in the report file, which may hold the secrets. Do NOT pull any contribution with findings. Ask the user to run `/sanitizer <path> --apply` in the source project to fix, then re-run this skill.
    - Read the gate from the verdict, not from a process exit code — a skill runs inside the model turn and cannot set one.
    - Do not duplicate sanitization logic here — the sanitizer is the single source of truth for what leaks.
 

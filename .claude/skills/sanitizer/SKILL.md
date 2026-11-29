@@ -8,9 +8,9 @@ args: <path-or-glob> [--mode=boilerplate|public|project] [--check] [--apply]
 ## Model Selection
 
 - **Default model:** Sonnet — PII and tone judgment need reasoning; regex-only scans are not enough
-- **Deterministic parts:** regex scanning, path normalization, report file writes, `--check` verdict emission — all scripted, no LLM
+- **Deterministic parts:** regex scanning, path normalization, report file writes. The `--check` verdict line is written by the model (see the limit under `--check` Mode).
 - **Promote to Opus when:** sanitizing a large tree (20+ files) with many ambiguous tone findings
-- **Demote to Haiku when:** `--check` mode only (pure regex pass, no judgment)
+- **Demote to Haiku when:** never for `--check`: it is a gate, and its verdict comes from the model.
 
 # Sanitizer — Pre-Release Scrubber
 
@@ -115,7 +115,7 @@ For every input file:
 4. Write a report to `<scope>/artifacts/sanitizer/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md`, with `<scope>` resolved in Setup above. Fall back to `/tmp/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md` only when `<scope>` did not resolve. Never write reports into `contributions/` — that directory is the `/contribute` → `/pull-contributions` staging queue, and a report is skill output, not a contribution.
 
    **Create the file from Bash (`umask 077`, `mktemp`), not the Write tool** — Write has no exclusive-create and lands 0644, so it satisfies none of the three properties and the threat goes unmitigated with nothing visibly failing. Be prescriptive here: a report may contain the very secrets the scan exists to protect, minute-granularity names collide between concurrent scans, and a predictable name in a world-writable `/tmp` lets a local process pre-create the path as a symlink and reroute the findings.
-5. Return report summary to the user: count per category, top 10 findings, path to full report. **In `--check` mode, return only the counts and the report path, never a finding** (see `--check` Mode below).
+5. Return report summary to the user: count per category, top 10 findings, path to full report. **In `--check` mode, return only the counts, the report path and the final `SANITIZER_VERDICT=` line, never a finding** (see `--check` Mode below).
 6. **Stop.** Do not modify any file.
 
 Report format:
@@ -173,7 +173,7 @@ Only runs when the user explicitly says apply or when invoked with `--apply`.
 ```
 
 - Runs Phase 1 only.
-- Writes the full report to the usual file. Stdout gets only the number of findings in each category, the report file's path and the final verdict line below, never a finding's text: a hook prints stdout, CI keeps it in logs, and a finding can be the very secret the scan exists to protect. This overrides Phase 1 step 5's top 10.
+- Writes the full report to the usual file. Stdout gets only the number of findings in each category, the report file's path (relative to the workspace, or with `~` for the home folder, so no username reaches a log) and the final verdict line below, never a finding's text: a hook prints stdout, CI keeps it in logs, and a finding can be the very secret the scan exists to protect. This overrides Phase 1 step 5's top 10.
 - **Ends stdout with exactly one machine-readable line, and nothing after it:** `SANITIZER_VERDICT=CLEAN` when no category has a finding, `SANITIZER_VERDICT=FINDINGS_PRESENT` otherwise. This final line is the gate signal.
 - Intended for pre-commit hooks and CI.
 

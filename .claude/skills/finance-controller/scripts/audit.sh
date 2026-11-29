@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # finance-controller audit — deterministic scan of Claude Code setup.
-# No LLM calls. Pure bash + awk + jq. Emits JSON to stdout.
+# No LLM calls. Pure bash + awk + jq. Writes JSON to $OUT_DIR/finance-controller-audit.json.
 set -euo pipefail
 
 SKILLS_DIR="${HOME}/.claude/skills"
