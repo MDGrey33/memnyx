@@ -15,10 +15,10 @@ const view = (o = {}) => ({
     { type: 'stat', value: '−27k', label: 'slim images', sub: '3 Feb', tone: 'fix' },
     { type: 'stat', value: '≈9k', label: 'retention', sub: null, tone: 'inventory' },
     { type: 'html', html: '<h3>Slim images</h3><p>CARD-BODY</p>' },
-    { type: 'bar', title: 'The four slim repos', unit: 'critical + high', series: ['7 Oct', '21 Oct'], tone: null,
+    { type: 'bar', title: 'The four slim repos', unit: 'critical + high', series: ['21 Jan', '4 Feb'], tone: null,
       rows: [['svc-01', 9120, 20], ['svc-02', 8460, 36]] },
     { type: 'stat', value: '33', label: 'out of scanning', sub: null, tone: 'gap' },
-    { type: 'line', title: 'Dependabot critical', unit: null, series: ['Critical'], points: [['23 Sep', 12], ['21 Oct', 47]] },
+    { type: 'line', title: 'Dependabot critical', unit: null, series: ['Critical'], points: [['8 Jan', 12], ['4 Feb', 47]] },
     { type: 'callout', title: 'Coverage gap', tone: 'gap', html: '<p>CALLOUT-BODY</p>' },
     { type: 'error', message: "stat block: 'value' must be text" }] },
   levers: [
@@ -36,36 +36,36 @@ const view = (o = {}) => ({
 const headline = o => { const v = view(o); delete v.levers; delete v.repos; return v; };
 
 const MOVED = {
-  '20261021': [
-    { basis: '20261007', kind: 'previous', file: 'movement.md', detail: 'full', on_disk: true, view: view() },
-    { basis: '20260909', kind: '30-day', file: 'movement-vs-20260909.md', detail: 'full', on_disk: false,
+  '20300204': [
+    { basis: '20300121', kind: 'previous', file: 'movement.md', detail: 'full', on_disk: true, view: view() },
+    { basis: '20291224', kind: '30-day', file: 'movement-vs-20291224.md', detail: 'full', on_disk: false,
       view: view({ verdict: { ...view().verdict, prev: 44910, delta: -26440, pct: -58.9 }, note: null }) },
   ],
-  '20261007': [
-    { basis: '20260923', kind: 'previous', file: 'movement.md', detail: 'headline', on_disk: true,
+  '20300121': [
+    { basis: '20300108', kind: 'previous', file: 'movement.md', detail: 'headline', on_disk: true,
       view: headline({ verdict: { ...view().verdict, prev: 49710, curr: 61320, delta: 11610, pct: 23.4 },
                        waterfall: { start: 49710, end: 61320, steps: [{ label: 'Kernel headers', delta: 11610 }] } }) },
-    { basis: '20260826', kind: '30-day', file: 'movement-vs-20260826.md', detail: 'headline', on_disk: false,
+    { basis: '20291210', kind: '30-day', file: 'movement-vs-20291210.md', detail: 'headline', on_disk: false,
       view: headline({ note: null }) },
   ],
-  '20260923': [
-    { basis: '20260909', kind: 'previous', file: 'movement.md', detail: 'headline', error: 'KeyError' },
+  '20300108': [
+    { basis: '20291224', kind: 'previous', file: 'movement.md', detail: 'headline', error: 'KeyError' },
   ],
 };
-const DATES = ['20261021', '20261007', '20260923', '20260909', '20260826'];
+const DATES = ['20300204', '20300121', '20300108', '20291224', '20291210'];
 const TREND = DATES.slice().reverse().map((d, i) => ({ date: d, insp_crit: 10 * (i + 1), insp_high: 100 * (i + 1), insp_ch: 120 * (i + 1) }));  // insp_ch is not the sum: the page must read it, not add
 const page = (extra = {}) => load(FILES, {
-  SNAPSHOTS: Object.fromEntries(DATES.map(d => [d, snapshot()])), DATES, CURRENT_DATE: '20261021', MOVED,
+  SNAPSHOTS: Object.fromEntries(DATES.map(d => [d, snapshot()])), DATES, CURRENT_DATE: '20300204', MOVED,
   TREND_SERIES: TREND, ORG: 'example-org', ...extra,
 });
-const html = (run, date = '20261021', basis = null) => run(`movedPanelHtml('${date}', ${basis ? `'${basis}'` : 'null'})`);
+const html = (run, date = '20300204', basis = null) => run(`movedPanelHtml('${date}', ${basis ? `'${basis}'` : 'null'})`);
 
 test('opens on the previous-snapshot comparison: verdict, factors, warnings, note and every section', () => {
   const { run } = page();
   const h = html(run);
-  assert.match(h, /class="mv-basis active" data-basis="20261007"/);
-  assert.match(h, /Previous snapshot · 2026-10-07/);
-  assert.match(h, /30 days · 2026-09-09/);
+  assert.match(h, /class="mv-basis active" data-basis="20300121"/);
+  assert.match(h, /Previous snapshot · 2030-01-21/);
+  assert.match(h, /30 days · 2029-12-24/);
   assert.match(h, /mv-big mv-good">↓ 69\.9%/);
   assert.match(h, /61,320<\/b> → <b>18,470<\/b> · 42,850 fewer/);
   assert.match(h, /critical alone 8,140 → 2,210/);
@@ -87,22 +87,22 @@ test('opens on the previous-snapshot comparison: verdict, factors, warnings, not
 
 test('the 30-day basis shows its own verdict and says no note is written', () => {
   const { run } = page();
-  const h = html(run, '20261021', '20260909');
-  assert.match(h, /class="mv-basis active" data-basis="20260909"/);
+  const h = html(run, '20300204', '20291224');
+  assert.match(h, /class="mv-basis active" data-basis="20291224"/);
   assert.match(h, /↓ 58\.9%/);
   assert.match(h, /No "Why it moved" note written for this comparison yet/);
-  assert.match(h, /20261021\/movement-vs-20260909\.md is not written yet \(emit_movement\.py --date 20261021 writes it\)/);
+  assert.match(h, /20300204\/movement-vs-20291224\.md is not written yet \(emit_movement\.py --date 20300204 writes it\)/);
 });
 
 test('a rise is red and says more', () => {
-  const h = html(page().run, '20261007');
+  const h = html(page().run, '20300121');
   assert.match(h, /mv-big mv-bad">↑ 23\.4%/);
   assert.match(h, /11,610 more/);
 });
 
 test('no movement says no change, not "0 more"', () => {
   const v = { ...view().verdict, prev: 500, curr: 500, delta: 0, pct: 0 };
-  const h = html(page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'movement.md', detail: 'full',
+  const h = html(page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'movement.md', detail: 'full',
     on_disk: true, view: view({ verdict: v }) }] } }).run);
   assert.match(h, /500<\/b> → <b>500<\/b> · no change/);
   assert.doesNotMatch(h, /0 more/);
@@ -127,7 +127,7 @@ test('a linked stat is a button to its section; clicking it scrolls there and hi
     { type: 'stat', value: '≈27k', label: 'slim', sub: null, tone: 'fix', target: 'mv-s-slim' },
     { type: 'stat', value: '2', label: 'plain', sub: null, tone: null },
     { type: 'html', html: '<h3 id="mv-s-slim">Slim</h3>' }] } });
-  const { run, dom } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const { run, dom } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   const h = html(run);
   assert.match(h, /<button class="mv-stat-block mv-tone-fix mv-stat-link" type="button" data-target="mv-s-slim" onclick="mvJump\(this\.dataset\.target\)"/);
   assert.match(h, /data-target="mv-s-slim"[^>]*><div class="mv-stat-idx">1<\/div><div class="mv-stat-body"><div class="mv-stat-v">≈27k/);
@@ -148,7 +148,7 @@ test('linked stats are numbered in order, and each section takes its number and 
   const v = view({ note: { lead: '', blocks: [
     st('≈27k', 'mv-s-a', 'fix'), st('9', null, null), st('≈9k', 'mv-s-b', 'inventory'),
     { type: 'html', html: '<h3 id="mv-s-a">A</h3><h3 id="mv-s-b">B</h3>' }] } });
-  const { run, dom } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const { run, dom } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   const h = html(run);
   assert.deepEqual([...h.matchAll(/mv-stat-idx">(\d+)</g)].map(m => m[1]), ['1', '2']);  // the unlinked stat takes no number
   run('renderMoved()');
@@ -160,47 +160,47 @@ test('linked stats are numbered in order, and each section takes its number and 
 
 test('a long stat value takes the smaller size so it stays on one line', () => {
   const v = view({ note: { lead: '', blocks: [{ type: 'stat', value: '31,480 → 275', label: 'x', sub: null, tone: 'fix' }] } });
-  const { run } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const { run } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   assert.match(html(run), /mv-stat-block mv-tone-fix mv-stat-wide"><div class="mv-stat-v">31,480 → 275/);
 });
 
 test('a stat target is escaped where it reaches the markup', () => {
   const v = view({ note: { lead: '', blocks: [{ type: 'stat', value: '1', label: 'x', sub: null, tone: null, target: '"><zz>' }] } });
-  const { run } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const { run } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   assert.doesNotMatch(html(run), /<zz/);
 });
 
 test('a stat without a tone still renders, in the neutral colour', () => {
   const v = view({ note: { lead: '', blocks: [{ type: 'stat', value: '1', label: 'x', sub: null, tone: null }] } });
-  const { run } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const { run } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
   assert.match(html(run), /mv-stat-block mv-tone-none/);
 });
 
 test('an older comparison has the verdict, waterfall and note only, and says where the rest is', () => {
   const { run } = page();
-  const h = html(run, '20261007');
+  const h = html(run, '20300121');
   assert.match(h, /mvWaterfall/);
   assert.match(h, /CARD-BODY/);
   assert.doesNotMatch(h, /What to fix next|Biggest moves by repo/);
-  assert.match(h, /20261007\/movement\.md holds the full detail/);
-  const missing = html(run, '20261007', '20260826');
-  assert.match(missing, /No movement file was written for it; emit_movement\.py --date 20261007 writes one\./);
+  assert.match(h, /20300121\/movement\.md holds the full detail/);
+  const missing = html(run, '20300121', '20291210');
+  assert.match(missing, /No movement file was written for it; emit_movement\.py --date 20300121 writes one\./);
 });
 
 test('the newest comparison names its movement file when it exists', () => {
-  assert.match(html(page().run), /also in 20261021\/movement\.md\./);
+  assert.match(html(page().run), /also in 20300204\/movement\.md\./);
 });
 
 test('an unknown basis falls back to the previous snapshot', () => {
-  assert.match(html(page().run, '20261021', '19990101'), /class="mv-basis active" data-basis="20261007"/);
+  assert.match(html(page().run, '20300204', '19990101'), /class="mv-basis active" data-basis="20300121"/);
 });
 
 test('a comparison that failed at build says so instead of an empty panel', () => {
-  assert.match(html(page().run, '20260923'), /could not be computed \(KeyError\)/);
+  assert.match(html(page().run, '20300108'), /could not be computed \(KeyError\)/);
 });
 
 test('the first snapshot has no comparison', () => {
-  assert.match(html(page().run, '20260826'), /No comparison for 2026-08-26/);
+  assert.match(html(page().run, '20291210'), /No comparison for 2029-12-10/);
 });
 
 test('levers rank, show their share and give each item its actions', () => {
@@ -235,27 +235,27 @@ test('the Inspector link falls back to the console start page without a region',
 });
 
 test('charts: trend from TREND_START, waterfall steps, repo movers coloured by direction', () => {
-  const { run } = page({ TREND_START: '20260901' });  // between snapshots: the header must name the first point
-  const charts = JSON.parse(run("JSON.stringify(movedCharts('20261021', null))"));
+  const { run } = page({ TREND_START: '20291215' });  // between snapshots: the header must name the first point
+  const charts = JSON.parse(run("JSON.stringify(movedCharts('20300204', null))"));
   assert.deepEqual(charts.map(c => c.id), ['mvTrend', 'mvWaterfall', 'mvNote3', 'mvNote5', 'mvRepos']);
-  assert.deepEqual(charts[0].config.data.labels, ['20260909', '20260923', '20261007', '20261021']);
+  assert.deepEqual(charts[0].config.data.labels, ['20291224', '20300108', '20300121', '20300204']);
   const wf = charts[1].config.data;
-  assert.deepEqual(wf.labels, ['7 Oct', 'Kernel headers', 'OS packages', '21 Oct']);
+  assert.deepEqual(wf.labels, ['21 Jan', 'Kernel headers', 'OS packages', '4 Feb']);
   assert.deepEqual(wf.datasets[0].data, [[0, 61210], [34060, 61210], [18430, 34060], [0, 18430]]);
   assert.deepEqual(charts[4].config.data.datasets[0].backgroundColor, ['#22c55e', '#ef4444']);
-  assert.match(run("movedTrendCaption('20261021')"), /9 Sept <b>240<\/b>[\s\S]*peak 21 Oct <b>600<\/b>[\s\S]*now <b>600<\/b>/);
+  assert.match(run("movedTrendCaption('20300204')"), /24 Dec <b>240<\/b>[\s\S]*peak 4 Feb <b>600<\/b>[\s\S]*now <b>600<\/b>/);
   assert.deepEqual(charts[0].config.data.datasets[0].data, [240, 360, 480, 600]);
   run('renderMoved()');
-  assert.equal(run("document.getElementById('mvTrendHead').textContent"), 'Since 9 Sept');  // the first point, not the config date
+  assert.equal(run("document.getElementById('mvTrendHead').textContent"), 'Since 24 Dec');  // the first point, not the config date
 });
 
 test('the note\'s bar and line blocks become charts with their own series', () => {
-  const charts = Object.fromEntries(JSON.parse(page().run("JSON.stringify(movedCharts('20261021', null))")).map(c => [c.id, c.config]));
+  const charts = Object.fromEntries(JSON.parse(page().run("JSON.stringify(movedCharts('20300204', null))")).map(c => [c.id, c.config]));
   const bar = charts.mvNote3;
   assert.equal(bar.type, 'bar');
   assert.deepEqual(bar.data.labels, ['svc-01', 'svc-02']);
   assert.deepEqual(bar.data.datasets.map(d => [d.label, d.data, d.backgroundColor]),
-                   [['7 Oct', [9120, 8460], '#64748b'], ['21 Oct', [20, 36], '#146bfa']]);  // oldest first: grey, then blue
+                   [['21 Jan', [9120, 8460], '#64748b'], ['4 Feb', [20, 36], '#146bfa']]);  // oldest first: grey, then blue
   assert.equal(bar.options.plugins.legend.display, true);
   assert.equal(bar.options.indexAxis, 'x');
   const line = charts.mvNote5;
@@ -267,15 +267,15 @@ test('the note\'s bar and line blocks become charts with their own series', () =
 test('a single-series bar takes its tone colour, and many rows turn it on its side', () => {
   const rows = Array.from({ length: 8 }, (_, i) => ['r' + i, i]);
   const v = view({ note: { lead: '', blocks: [{ type: 'bar', title: 't', unit: null, series: ['n'], tone: 'risk', rows }] } });
-  const { run } = page({ MOVED: { '20261021': [{ basis: '20261007', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
-  const bar = JSON.parse(run("JSON.stringify(movedCharts('20261021', null))")).find(c => c.id === 'mvNote0').config;
+  const { run } = page({ MOVED: { '20300204': [{ basis: '20300121', kind: 'previous', file: 'f', detail: 'full', on_disk: true, view: v }] } });
+  const bar = JSON.parse(run("JSON.stringify(movedCharts('20300204', null))")).find(c => c.id === 'mvNote0').config;
   assert.equal(bar.data.datasets[0].backgroundColor, '#ef4444');
   assert.equal(bar.options.indexAxis, 'y');
 });
 
 test('a rising waterfall step is red and spans upward', () => {
   const { run } = page();
-  const charts = JSON.parse(run("JSON.stringify(movedCharts('20261007', null))"));
+  const charts = JSON.parse(run("JSON.stringify(movedCharts('20300121', null))"));
   const wf = charts.find(c => c.id === 'mvWaterfall').config.data;
   assert.deepEqual(wf.datasets[0].data, [[0, 49710], [49710, 61320], [0, 61320]]);
   assert.equal(wf.datasets[0].backgroundColor[1], '#ef4444');
@@ -302,48 +302,48 @@ test('picking a basis renders it and puts it in the URL', () => {
   const { run, dom } = page();
   run("switchTab(document.getElementById('btn-moved'), 'moved')");
   assert.match(dom.els.movedPanel.innerHTML, /↓ 69\.9%/);
-  assert.equal(dom.history.replaced.at(-1), '#moved/20261021');
-  run("selectMovedBasis('20260909')");
+  assert.equal(dom.history.replaced.at(-1), '#moved/20300204');
+  run("selectMovedBasis('20291224')");
   assert.match(dom.els.movedPanel.innerHTML, /↓ 58\.9%/);
-  assert.equal(dom.history.replaced.at(-1), '#moved/20261021/20260909');
+  assert.equal(dom.history.replaced.at(-1), '#moved/20300204/20291224');
 });
 
 test('a link to another snapshot and its basis opens that comparison', () => {
   const { run, dom } = page();
-  run("applyHash('#moved/20261007/20260826')");
-  assert.equal(run('activeDate'), '20261007');
-  assert.equal(run('movedBasis'), '20260826');
-  assert.match(dom.els.movedPanel.innerHTML, /class="mv-basis active" data-basis="20260826"/);
+  run("applyHash('#moved/20300121/20291210')");
+  assert.equal(run('activeDate'), '20300121');
+  assert.equal(run('movedBasis'), '20291210');
+  assert.match(dom.els.movedPanel.innerHTML, /class="mv-basis active" data-basis="20291210"/);
 });
 
 test('a link without a basis returns the tab to the previous-snapshot comparison', () => {
   const { run, dom } = page();
-  run("applyHash('#moved/20261021/20260909')");
-  run("applyHash('#moved/20261021')");
+  run("applyHash('#moved/20300204/20291224')");
+  run("applyHash('#moved/20300204')");
   assert.equal(run('movedBasis'), null);
   assert.match(dom.els.movedPanel.innerHTML, /↓ 69\.9%/);
 });
 
 test('a link to another tab leaves the picked basis alone', () => {
   const { run } = page();
-  run("applyHash('#moved/20261021/20260909')");
-  run("applyHash('#trend/20261021')");
-  assert.equal(run('movedBasis'), '20260909');
+  run("applyHash('#moved/20300204/20291224')");
+  run("applyHash('#trend/20300204')");
+  assert.equal(run('movedBasis'), '20291224');
 });
 
 test('changing snapshot resets the basis', () => {
   const { run } = page();
-  run("applyHash('#moved/20261021/20260909')");
-  run("loadDate('20261007')");
+  run("applyHash('#moved/20300204/20291224')");
+  run("loadDate('20300121')");
   assert.equal(run('movedBasis'), null);
 });
 
 test('parseHash accepts a basis only when that snapshot has it', () => {
   const { run } = page();
-  assert.equal(run("JSON.stringify(parseHash('#moved/20261021/20260909'))"),
-               JSON.stringify({ tab: 'moved', snap: '20261021', basis: '20260909', panel: null }));
-  assert.equal(run("parseHash('#moved/20261007/20260909').basis"), null);
-  assert.equal(run("parseHash('#moved/20991231/20260909').snap"), null);
+  assert.equal(run("JSON.stringify(parseHash('#moved/20300204/20291224'))"),
+               JSON.stringify({ tab: 'moved', snap: '20300204', basis: '20291224', panel: null }));
+  assert.equal(run("parseHash('#moved/20300121/20291224').basis"), null);
+  assert.equal(run("parseHash('#moved/20991231/20291224').snap"), null);
 });
 
 // ── Section share links ─────────────────────────────────────────────────────
@@ -359,33 +359,33 @@ function panelDom(dom) {
 
 test('a section link carries the view and the section, and a link to it lands there', () => {
   const p = page();
-  p.dom.location.href = 'file:///reports/security-dashboard.html#moved/20261021';
+  p.dom.location.href = 'file:///reports/security-dashboard.html#moved/20300204';
   const { found, asked } = panelDom(p.dom);
-  p.run("selectMovedBasis('20260909'); sharePanel('running-but-not-scanned')");
-  const h = 'moved/20261021/20260909/running-but-not-scanned';
+  p.run("selectMovedBasis('20291224'); sharePanel('running-but-not-scanned')");
+  const h = 'moved/20300204/20291224/running-but-not-scanned';
   assert.equal(p.dom.history.replaced.at(-1), '#' + h);
   assert.deepEqual(p.run('navigator.clipboard.copied'), ['file:///reports/security-dashboard.html#' + h]);
   assert.equal(p.dom.els.toast.textContent, 'Link copied');
   assert.ok(asked.includes('[data-panel="running-but-not-scanned"]'));
   assert.equal(JSON.stringify(found.scrolls), '[{"block":"start"}]');
   assert.deepEqual(JSON.parse(p.run(`JSON.stringify(parseHash('#${h}'))`)),
-                   { tab: 'moved', snap: '20261021', basis: '20260909', panel: 'running-but-not-scanned' });
+                   { tab: 'moved', snap: '20300204', basis: '20291224', panel: 'running-but-not-scanned' });
   // Opening the link elsewhere: right snapshot, basis and tab, then the section.
   const q = page(), r = panelDom(q.dom);
   q.run(`switchTab(document.getElementById('btn-trend'), 'trend'); applyHash('#${h}')`);
-  assert.equal(q.run('currentTab + movedBasis'), 'moved20260909');
+  assert.equal(q.run('currentTab + movedBasis'), 'moved20291224');
   assert.ok(r.asked.includes('[data-panel="running-but-not-scanned"]'));
   assert.equal(JSON.stringify(r.found.scrolls), '[{"block":"start"}]');  // a smooth scroll stops short of the section
   // Any later move drops the section: the address names the view again.
   q.run("switchTab(document.getElementById('btn-breakdown'), 'breakdown')");
-  assert.equal(q.dom.history.replaced.at(-1), '#breakdown/20261021');
+  assert.equal(q.dom.history.replaced.at(-1), '#breakdown/20300204');
 });
 
 test('a section id from the address is reduced to a slug before it reaches a selector', () => {
   const { run } = page();
-  assert.equal(run(`parseHash('#trend/20261021/x"]<b>').panel`), 'x-b');
-  assert.equal(run("parseHash('#moved/20261021/20260909').panel"), null);  // eight digits are a basis
-  assert.equal(run("parseHash('#moved/20261021/what-to-fix-next').basis"), null);
+  assert.equal(run(`parseHash('#trend/20300204/x"]<b>').panel`), 'x-b');
+  assert.equal(run("parseHash('#moved/20300204/20291224').panel"), null);  // eight digits are a basis
+  assert.equal(run("parseHash('#moved/20300204/what-to-fix-next').basis"), null);
   assert.equal(run("panelLink('a\\'); alert(1)//')"),
                '<button type="button" class="panel-link" title="Copy a link to this section" onclick="sharePanel(\'a-alert-1\')">🔗</button>');
 });
@@ -394,9 +394,9 @@ test('our own address write echoed back by Apps Script does not redraw the tab',
   const { run, dom } = page();
   run("sharePanel('what-to-fix-next')");
   dom.byId('movedPanel').innerHTML = 'UNTOUCHED';
-  run("applyHash('#moved/20261021/what-to-fix-next')");
+  run("applyHash('#moved/20300204/what-to-fix-next')");
   assert.equal(dom.els.movedPanel.innerHTML, 'UNTOUCHED');
-  run("applyHash('#moved/20261021/20260909')");  // a real navigation still applies
+  run("applyHash('#moved/20300204/20291224')");  // a real navigation still applies
   assert.notEqual(dom.els.movedPanel.innerHTML, 'UNTOUCHED');
 });
 
@@ -404,9 +404,9 @@ test('Back then Forward lands on the page the address names', () => {
   const { run } = page();
   run("switchTab(document.getElementById('btn-trend'), 'trend')");
   run("switchTab(document.getElementById('btn-breakdown'), 'breakdown')");
-  run("applyHash('#trend/20261021')");      // Back
+  run("applyHash('#trend/20300204')");      // Back
   assert.equal(run('currentTab'), 'trend');
-  run("applyHash('#breakdown/20261021')");  // Forward, to the hash this page wrote last
+  run("applyHash('#breakdown/20300204')");  // Forward, to the hash this page wrote last
   assert.equal(run('currentTab'), 'breakdown');
 });
 
@@ -414,7 +414,7 @@ function gasPage(publishedUrl) {
   const pushed = [];
   const google = { script: { url: { getLocation() {} },
     history: { push: (_s, _t, h) => pushed.push(h), setChangeHandler() {} } } };
-  const p = load(FILES, { SNAPSHOTS: Object.fromEntries(DATES.map(d => [d, snapshot()])), DATES, CURRENT_DATE: '20261021',
+  const p = load(FILES, { SNAPSHOTS: Object.fromEntries(DATES.map(d => [d, snapshot()])), DATES, CURRENT_DATE: '20300204',
                           MOVED, TREND_SERIES: TREND, ORG: 'example-org', PUBLISHED_URL: publishedUrl }, undefined, { google });
   return { ...p, pushed };
 }
@@ -423,12 +423,12 @@ test('on Apps Script the link is built on the published URL, never the sandbox f
   const g = gasPage('https://script.google.com/macros/s/DEPLOY/exec');
   g.dom.location.href = 'https://n-abc-script.googleusercontent.com/userCodeAppPanel';
   g.run("sharePanel('biggest-moves-by-repo')");
-  assert.deepEqual(g.pushed, ['moved/20261021/biggest-moves-by-repo']);
-  assert.deepEqual(g.run('navigator.clipboard.copied'), ['https://script.google.com/macros/s/DEPLOY/exec#moved/20261021/biggest-moves-by-repo']);
+  assert.deepEqual(g.pushed, ['moved/20300204/biggest-moves-by-repo']);
+  assert.deepEqual(g.run('navigator.clipboard.copied'), ['https://script.google.com/macros/s/DEPLOY/exec#moved/20300204/biggest-moves-by-repo']);
   // Without a published URL there is nothing true to copy: say where the link is.
   const bare = gasPage('');
   bare.run("sharePanel('biggest-moves-by-repo')");
-  assert.deepEqual(bare.pushed, ['moved/20261021/biggest-moves-by-repo']);
+  assert.deepEqual(bare.pushed, ['moved/20300204/biggest-moves-by-repo']);
   assert.deepEqual(bare.run('navigator.clipboard.copied'), []);
   assert.equal(bare.dom.els.toast.textContent, 'Copy the link from the address bar');
 });
@@ -453,11 +453,11 @@ test('every value from the data is escaped where it reaches the markup', () => {
                items: [{ kind: 'repo', name: X, ch: 1, detail: X }, { kind: 'package', name: X, ch: 1, dependabot: true }] }],
   });
   const { run } = load(FILES, {
-    SNAPSHOTS: { '20261021': snapshot() }, DATES: ['20261021'], CURRENT_DATE: '20261021',
-    MOVED: { '20261021': [{ basis: "x'><zz>", kind: '<zz>', file: '<zz>f', detail: 'full', on_disk: true, view: bad },
+    SNAPSHOTS: { '20300204': snapshot() }, DATES: ['20300204'], CURRENT_DATE: '20300204',
+    MOVED: { '20300204': [{ basis: "x'><zz>", kind: '<zz>', file: '<zz>f', detail: 'full', on_disk: true, view: bad },
                           { basis: '2', kind: 'previous', file: 'f', detail: 'full', error: '<zz>E' }] },
   });
-  const h = html(run) + html(run, '20261021', '2');
+  const h = html(run) + html(run, '20300204', '2');
   assert.doesNotMatch(h, /<zz/);
   assert.equal((h.match(/&lt;zz/g) || []).length >= 24, true);  // every sink above, escaped
   assert.match(h, /data-basis="x&#39;&gt;&lt;zz&gt;"/);
@@ -471,11 +471,11 @@ const gapRow = (name, kind, why, lapse) => ({ kind, name, image: 'ns-1/svc-01@aa
 test('running but not scanned: each state is keyed in data-gaps and lists its rows', () => {
   const { run } = page();
   const gaps = g => run(`mvScanGaps(${JSON.stringify(g)})`);
-  const bad = gaps(GAPS({ not_scanned: [gapRow('fn-01', 'Lambda', 'rescanning lapsed', '2026-08-01')],
-                          lapsing: [gapRow('fn-02', 'Lambda', 'Lambda use does not count', '2026-11-25')] }));
+  const bad = gaps(GAPS({ not_scanned: [gapRow('fn-01', 'Lambda', 'rescanning lapsed', '2029-11-15')],
+                          lapsing: [gapRow('fn-02', 'Lambda', 'Lambda use does not count', '2030-03-11')] }));
   assert.match(bad, /data-gaps="gaps"/);
-  assert.match(bad, /data-gap-list="not-rescanned">[\s\S]*Running, not rescanned <span class="mv-gap-n">1<\/span>[\s\S]*fn-01[\s\S]*<div class="mv-num" data-lapse>lapsed 2026-08-01</);
-  assert.match(bad, /data-gap-list="lapsing">[\s\S]*Rescanning lapses within 14 days <span class="mv-gap-n">1<\/span>[\s\S]*fn-02[\s\S]*data-lapse>lapses 2026-11-25</);
+  assert.match(bad, /data-gap-list="not-rescanned">[\s\S]*Running, not rescanned <span class="mv-gap-n">1<\/span>[\s\S]*fn-01[\s\S]*<div class="mv-num" data-lapse>lapsed 2029-11-15</);
+  assert.match(bad, /data-gap-list="lapsing">[\s\S]*Rescanning lapses within 14 days <span class="mv-gap-n">1<\/span>[\s\S]*fn-02[\s\S]*data-lapse>lapses 2030-03-11</);
   assert.match(bad, /never sees two kinds of workload as running: Lambda functions, and images built for more than one chip type/);
   assert.match(bad, /rescanned for 30 days after upload and then never again, however long they run/);
   assert.match(bad, /for 30 days after it is uploaded to ECR\. It keeps rescanning while it sees the image running on the cluster, until 30 days after it last did\./);
@@ -489,7 +489,7 @@ test('running but not scanned: each state is keyed in data-gaps and lists its ro
   const first = bad.slice(bad.indexOf('<div class="card mv-gap-card mv-tone-risk"'), bad.indexOf('<div class="card mv-gap-card mv-tone-gap"'));
   assert.ok(first.includes('fn-01'));
   assert.equal((first.match(/<div\b/g) || []).length, (first.match(/<\/div>/g) || []).length);
-  const soon = gaps(GAPS({ lapsing: [gapRow('fn-02', 'Lambda', 'Lambda use does not count', '2026-11-25')] }));
+  const soon = gaps(GAPS({ lapsing: [gapRow('fn-02', 'Lambda', 'Lambda use does not count', '2030-03-11')] }));
   assert.match(soon, /data-gaps="lapsing"/);
   assert.doesNotMatch(soon, /Running, not rescanned|already stopped/);
   assert.doesNotMatch(soon, /are being rescanned/);  // lapsing rows are not an all-clear
@@ -511,8 +511,8 @@ test('running but not scanned: each state is keyed in data-gaps and lists its ro
   // By pull date an idle Lambda can lapse; the rule says so, and each row shows its last pull.
   assert.match(pulled, /A Lambda not invoked for several weeks goes inactive and may stop fetching it; its image then stops being rescanned 30 days after the last pull\./);
   assert.doesNotMatch(clear, /goes inactive/);  // running mode: no pull sentence
-  const idle = gaps(GAPS({ mode: 'LAST_PULL_DATE', lapsing: [{ ...gapRow('fn-03', 'Lambda', 'last pulled 2026-09-12', '2026-11-11'), pulled: '2026-09-12' }] }));
-  assert.match(idle, /data-lapse>lapses 2026-11-11<div class="mv-pulled" data-pulled>pulled 2026-09-12<\/div><\/div>/);
+  const idle = gaps(GAPS({ mode: 'LAST_PULL_DATE', lapsing: [{ ...gapRow('fn-03', 'Lambda', 'last pulled 2029-12-27', '2030-02-25'), pulled: '2029-12-27' }] }));
+  assert.match(idle, /data-lapse>lapses 2030-02-25<div class="mv-pulled" data-pulled>pulled 2029-12-27<\/div><\/div>/);
   assert.doesNotMatch(bad, /data-pulled/);  // rows without a pull date show none
   const earlier = gaps(GAPS({ mode: 'LAST_PULL_DATE', not_scanned: [{ ...gapRow('fn-04', 'Lambda', 'rescanning stopped earlier', null), stopped_earlier: true }] }));
   assert.match(earlier, /data-lapse>lapsed earlier</);  // never a future date under "lapsed"
@@ -523,9 +523,9 @@ test('running but not scanned: each state is keyed in data-gaps and lists its ro
 });
 
 test('the scan-gaps panel sits after the levers on a full comparison', () => {
-  const g = GAPS({ not_scanned: [gapRow('fn-01', 'Lambda', 'rescanning lapsed', '2026-08-01')] });
+  const g = GAPS({ not_scanned: [gapRow('fn-01', 'Lambda', 'rescanning lapsed', '2029-11-15')] });
   const moved = JSON.parse(JSON.stringify(MOVED));
-  moved['20261021'][0].view.scan_gaps = g;
+  moved['20300204'][0].view.scan_gaps = g;
   const h = html(page({ MOVED: moved }).run);
   assert.ok(h.indexOf('Running but not scanned') > h.indexOf('What to fix next'));
   assert.ok(h.indexOf('Running but not scanned') < h.indexOf('Biggest moves by repo'));

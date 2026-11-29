@@ -22,7 +22,7 @@ test('esc escapes every character that can break out of HTML text or an attribut
 });
 
 test('slugToDate reads YYYYMMDD as UTC midnight', () => {
-  assert.equal(core()("slugToDate('20261021').toISOString()"), '2026-10-21T00:00:00.000Z');
+  assert.equal(core()("slugToDate('20300204').toISOString()"), '2030-02-04T00:00:00.000Z');
 });
 
 test('deltaSub colours a rise red and a fall green, and names the gap', () => {

@@ -62,7 +62,7 @@ function switchTab(btn, id, skipUrl) {
 }
 
 // ── URL routing — shareable per-tab + per-snapshot links ──────────────────────
-// Hash format: #<tab>/<snapshot>   e.g.  #breakdown/20260525
+// Hash format: #<tab>/<snapshot>   e.g.  #breakdown/20300121
 //              #moved/<snapshot>/<basis>  picks the comparison on the What moved tab
 //              …/<section>  a section's share link (a slug, never eight digits, so it
 //              cannot be read as a basis); followed once, then dropped by the next write

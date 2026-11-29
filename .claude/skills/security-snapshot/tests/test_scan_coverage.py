@@ -15,7 +15,7 @@ import fixture_mask as fm  # noqa: E402
 import movement as mv  # noqa: E402
 import movement_page as mp  # noqa: E402
 
-T0 = datetime(2026, 10, 1, tzinfo=timezone.utc)
+T0 = datetime(2029, 12, 16, tzinfo=timezone.utc)
 W30 = {"push": "DAYS_30", "use": "DAYS_30", "mode": "LAST_IN_USE_AT"}
 D = {n: "sha256:" + c * 64 for n, c in (("a", "a"), ("b", "b"), ("idx", "c"), ("amd", "d"), ("arm", "e"), ("att", "f"))}
 
@@ -131,7 +131,7 @@ class Lambda:
             raise ps.ClientError({"Error": {"Code": "ResourceNotFoundException"}}, "GetFunction")
         uri = (next(u for n, _, u in self.fns if n == FunctionName) if Qualifier is None
                else self.versions[(FunctionName, Qualifier)])
-        return {"Code": {"ResolvedImageUri": uri}, "Configuration": {"LastModified": "2026-10-26T11:50:25.000+0000"}}
+        return {"Code": {"ResolvedImageUri": uri}, "Configuration": {"LastModified": "2030-01-10T11:50:25.000+0000"}}
 
 
 def uri(repo, digest):
@@ -262,7 +262,7 @@ def image(repo, digest, status="ACTIVE", reason="SUCCESSFUL", in_use=None, lapse
             "pushed_at": pushed, "last_pulled_at": pulled}
 
 
-def snap(images, functions=(), at="2026-11-06 16:00 UTC", archs=("x86_64",), node_status="ok", others=0, other_archs=()):
+def snap(images, functions=(), at="2030-01-21 16:00 UTC", archs=("x86_64",), node_status="ok", others=0, other_archs=()):
     return {"raw": {"generated_at": at,
                     "node_os": {"status": node_status, "nodes": [{"arch": a} for a in archs],
                                 "other_instances": others, "other_archs": None if other_archs is None else list(other_archs)},
@@ -270,13 +270,13 @@ def snap(images, functions=(), at="2026-11-06 16:00 UTC", archs=("x86_64",), nod
                                       "functions": None if functions is None else list(functions)}}}
 
 
-AT = datetime(2026, 11, 6, 16, 0, tzinfo=timezone.utc)
+AT = datetime(2030, 1, 21, 16, 0, tzinfo=timezone.utc)
 
 
 class TestScanGaps(unittest.TestCase):
     def test_absent_or_failed_capture_is_none_not_an_all_clear(self):
-        self.assertIsNone(mv.scan_gaps({"raw": {"generated_at": "2026-11-06 16:00 UTC"}}))
-        self.assertIsNone(mv.scan_gaps({"raw": {"generated_at": "2026-11-06 16:00 UTC",
+        self.assertIsNone(mv.scan_gaps({"raw": {"generated_at": "2030-01-21 16:00 UTC"}}))
+        self.assertIsNone(mv.scan_gaps({"raw": {"generated_at": "2030-01-21 16:00 UTC",
                                                 "scan_coverage": {"status": "failed: images: X", "images": None}}}))
         self.assertIsNone(mv.scan_gaps({"raw": {"scan_coverage": {"images": []}}}))  # no capture time
 
@@ -343,7 +343,7 @@ class TestPageRows(unittest.TestCase):
         g = mv.scan_gaps(snap(
             [image("ns/i", D["idx"], in_use=1, index=True)],
             [{"function": "fn-1", "repo": "ns/l", "digest": D["a"], "status": "INACTIVE",
-              "reason": "SCAN_ELIGIBILITY_EXPIRED", "lapse_at": "2026-08-01T06:44:57+00:00"},
+              "reason": "SCAN_ELIGIBILITY_EXPIRED", "lapse_at": "2029-10-16T06:44:57+00:00"},
              {"function": "fn-2", "repo": "ns/x", "digest": D["b"], "status": "NOT_IN_COVERAGE",
               "reason": None, "lapse_at": None}]))
         v = mp._scan_gaps({"scan_gaps": g})
@@ -351,7 +351,7 @@ class TestPageRows(unittest.TestCase):
         rows = {r["name"]: r for r in v["not_scanned"]}
         self.assertEqual(rows["fn-1"], {"kind": "Lambda", "name": "fn-1", "image": "ns/l@" + "a" * 12,
                                         "why": "rescanning lapsed: a Lambda, which Inspector never sees as running",
-                                        "lapse": "2026-08-01", "pulled": None,
+                                        "lapse": "2029-10-16", "pulled": None,
                                         "stopped_earlier": False})
         self.assertEqual(rows["fn-2"]["why"], "Inspector has no record of this image")
         self.assertIn("could not be read", rows["ns/i"]["why"])
@@ -390,20 +390,20 @@ class TestPageRows(unittest.TestCase):
         # so each row says when it was, and an idle Lambda shows up by its date.
         soon, later = AT + timedelta(days=5), AT + timedelta(days=50)
         g = mv.scan_gaps(snap(
-            [image("ns/l", D["a"], lapse=soon, pulled="2026-09-12T11:53:00+00:00"),
+            [image("ns/l", D["a"], lapse=soon, pulled="2029-11-27T11:53:00+00:00"),
              image("ns/x", D["b"], status="INACTIVE", reason="SCAN_ELIGIBILITY_EXPIRED", lapse=later,
-                   pulled="2026-11-05T11:53:00+00:00"),
-             image("ns/run", D["amd"], in_use=1, lapse=soon, pushed="2026-10-20T00:00:00+00:00"),
+                   pulled="2030-01-20T11:53:00+00:00"),
+             image("ns/run", D["amd"], in_use=1, lapse=soon, pushed="2030-01-04T00:00:00+00:00"),
              image("ns/i", D["idx"], in_use=1, index=True, platforms=[{"digest": D["att"], "platform": "linux/amd64"}]),
-             image("ns/i", D["att"], lapse=soon, pulled="2026-11-04T22:00:00+00:00"),
+             image("ns/i", D["att"], lapse=soon, pulled="2030-01-19T22:00:00+00:00"),
              image("ns/old", D["arm"], in_use=1, status="INACTIVE", reason="SCAN_ELIGIBILITY_EXPIRED",
-                   lapse=AT - timedelta(days=3), pulled="2026-08-01T00:00:00+00:00")],
+                   lapse=AT - timedelta(days=3), pulled="2029-10-16T00:00:00+00:00")],
             [{"function": "fn-idle", "repo": "ns/l", "digest": D["a"], "status": "ACTIVE",
               "reason": "SUCCESSFUL", "lapse_at": soon.isoformat()},
              # Captured under another repo: the row carries that copy's dates.
              {"function": "fn-copy", "repo": "ns/nowhere", "digest": D["a"], "status": "ACTIVE",
               "reason": "SUCCESSFUL", "lapse_at": soon.isoformat(),
-              "pushed_at": "2026-09-01T00:00:00+00:00", "last_pulled_at": "2026-10-30T11:53:00+00:00"},
+              "pushed_at": "2029-11-16T00:00:00+00:00", "last_pulled_at": "2030-01-14T11:53:00+00:00"},
              {"function": "fn-unread", "repo": "ns/nowhere", "digest": D["b"], "status": "ACTIVE",
               "reason": "SUCCESSFUL", "lapse_at": soon.isoformat(), "pushed_at": None, "last_pulled_at": None},
              {"function": "fn-stuck", "repo": "ns/x", "digest": D["b"], "status": "INACTIVE",
@@ -413,24 +413,24 @@ class TestPageRows(unittest.TestCase):
         g["windows"] = {"push": "DAYS_30", "use": "DAYS_60", "mode": "LAST_PULL_DATE"}
         v = mp._scan_gaps({"scan_gaps": g})
         lapsing = {r["name"]: (r["why"], r["pulled"]) for r in v["lapsing"]}
-        self.assertEqual(lapsing, {"fn-idle": ("last pulled 2026-09-12", "2026-09-12"),
-                                   "fn-copy": ("last pulled 2026-10-30", "2026-10-30"),
+        self.assertEqual(lapsing, {"fn-idle": ("last pulled 2029-11-27", "2029-11-27"),
+                                   "fn-copy": ("last pulled 2030-01-14", "2030-01-14"),
                                    "fn-unread": ("pull date not recorded", None),
                                    "ns/run": ("never pulled since upload", None),
-                                   "ns/i (linux/amd64)": ("last pulled 2026-11-04", "2026-11-04")})
+                                   "ns/i (linux/amd64)": ("last pulled 2030-01-19", "2030-01-19")})
         stopped = {r["name"]: (r["why"], r["pulled"]) for r in v["not_scanned"]}
         # Lapsed, yet its pulls say it should still be rescanned: pulls will not restart it.
         self.assertEqual(stopped["fn-stuck"], ("rescanning stopped before its recent pulls; "
-                                               "redeploy a fresh build to restart it", "2026-11-05"))
+                                               "redeploy a fresh build to restart it", "2030-01-20"))
         # Its computed lapse date is in the future; it never shows under "lapsed".
         row = next(r for r in v["not_scanned"] if r["name"] == "fn-stuck")
         self.assertEqual((row["lapse"], row["stopped_earlier"]), (None, True))
         old = next(r for r in v["not_scanned"] if r["name"] == "ns/old")
-        self.assertEqual((old["lapse"], old["stopped_earlier"]), ("2026-11-03", False))
+        self.assertEqual((old["lapse"], old["stopped_earlier"]), ("2030-01-18", False))
         # Lapsed, and its last pull is past the window too: the plain wording.
-        self.assertEqual(stopped["ns/old"], ("rescanning lapsed", "2026-08-01"))
+        self.assertEqual(stopped["ns/old"], ("rescanning lapsed", "2029-10-16"))
         # A pull credits a Lambda like any image, so the running-mode cause is not given.
-        self.assertEqual(stopped["fn-gone"], ("rescanning lapsed", "2026-08-01"))
+        self.assertEqual(stopped["fn-gone"], ("rescanning lapsed", "2029-10-16"))
         # No mode recorded: the dates decide, and neither running-mode cause applies.
         g["windows"] = {"push": "DAYS_30", "use": "DAYS_60", "mode": None}
         unset = {r["name"]: r["why"] for r in mp._scan_gaps({"scan_gaps": g})["lapsing"]}
@@ -456,12 +456,12 @@ class TestPageRows(unittest.TestCase):
                                         "ns/big": (None, False, "image size exceeded")}, (mode, lapse))
 
     def test_timestamps_are_compared_as_times_not_text(self):
-        self.assertTrue(mp._later("2026-11-20T00:00:00Z", "2026-11-17T09:00:00+00:00"))
-        self.assertFalse(mp._later("2026-11-17T08:00:00+00:00", "2026-11-17T09:00:00Z"))
+        self.assertTrue(mp._later("2030-02-04T00:00:00Z", "2030-02-01T09:00:00+00:00"))
+        self.assertFalse(mp._later("2030-02-01T08:00:00+00:00", "2030-02-01T09:00:00Z"))
         # Text order says later (the 1 sorts after the 0); the times say an hour earlier.
-        self.assertFalse(mp._later("2026-11-17T10:00:00+01:00", "2026-11-17T09:30:00+00:00"))
-        self.assertFalse(mp._later(None, "2026-11-17T09:00:00+00:00"))
-        self.assertFalse(mp._later("not a date", "2026-11-17T09:00:00+00:00"))
+        self.assertFalse(mp._later("2030-02-01T10:00:00+01:00", "2030-02-01T09:30:00+00:00"))
+        self.assertFalse(mp._later(None, "2030-02-01T09:00:00+00:00"))
+        self.assertFalse(mp._later("not a date", "2030-02-01T09:00:00+00:00"))
 
     def test_no_capture_no_panel(self):
         self.assertIsNone(mp._scan_gaps({"scan_gaps": None}))
@@ -472,13 +472,13 @@ class TestMask(unittest.TestCase):
         raw = {"account": "999988887777", "scan_coverage": {
             "status": "ok", "windows": W30,
             "images": [{"repo": "acme/billing-api", "digest": D["idx"], "status": "ACTIVE", "reason": "SUCCESSFUL",
-                        "pushed_at": "2026-10-01T00:00:00+00:00", "last_in_use_at": None, "last_pulled_at": None,
-                        "last_scanned_at": None, "lapse_at": "2026-10-31T00:00:00+00:00", "index": True,
+                        "pushed_at": "2029-12-16T00:00:00+00:00", "last_in_use_at": None, "last_pulled_at": None,
+                        "last_scanned_at": None, "lapse_at": "2030-01-15T00:00:00+00:00", "index": True,
                         "platforms": [{"digest": D["amd"], "platform": "linux/amd64"}]}],
             "functions": [{"function": "BillingPresignup", "repo": "acme/billing-api", "digest": D["amd"],
-                           "last_modified": "2026-10-26", "status": "ACTIVE", "reason": "SUCCESSFUL", "lapse_at": None}]}}
-        masked, aliases = fm.mask_set({"20260101": {"raw.json": raw}})
-        out = masked["20260101"]["raw.json"]["scan_coverage"]
+                           "last_modified": "2030-01-10", "status": "ACTIVE", "reason": "SUCCESSFUL", "lapse_at": None}]}}
+        masked, aliases = fm.mask_set({"20290318": {"raw.json": raw}})
+        out = masked["20290318"]["raw.json"]["scan_coverage"]
         self.assertRegex(out["functions"][0]["function"], fm.ALIAS_PATTERNS["FUNCTION"])
         self.assertRegex(out["images"][0]["repo"], fm.ALIAS_PATTERNS["ECR_REPO"])
         self.assertRegex(out["images"][0]["platforms"][0]["digest"], fm.ALIAS_PATTERNS["LAYER"])
@@ -502,12 +502,12 @@ class TestMask(unittest.TestCase):
             sc = ps.scan_coverage(inspector, ecr, lam)
         self.assertEqual({f["status"] for f in sc["functions"]}, {"ACTIVE", "NOT_IN_COVERAGE", "UNREAD"})
         self.assertTrue(any(i["platforms"] for i in sc["images"]))
-        masked, aliases = fm.mask_set({"20260101": {"raw.json": {"scan_coverage": sc}}})  # raises on an unknown field
+        masked, aliases = fm.mask_set({"20290318": {"raw.json": {"scan_coverage": sc}}})  # raises on an unknown field
         self.assertEqual(fm.find_leaks(masked, aliases), [])
 
     def test_a_leaked_function_name_is_caught(self):
         raw = {"scan_coverage": {"functions": [{"function": "BillingPresignup"}], "status": "BillingPresignup"}}
-        masked, aliases = fm.mask_set({"20260101": {"raw.json": raw}})
+        masked, aliases = fm.mask_set({"20290318": {"raw.json": raw}})
         self.assertTrue(fm.find_leaks(masked, aliases))
 
 
