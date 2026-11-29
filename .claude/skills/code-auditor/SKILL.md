@@ -46,20 +46,23 @@ verification instead of resolving it yourself.
 Do this before anything else; several later steps depend on it.
 
 Walk up from this skill's base directory looking for a workspace marker at
-`<workspace>/.claude/.workspace`. If it exists, find this session's marker to get the scope —
-look under `<workspace>/sessions/active/` and `<workspace>/projects/*/sessions/active/` — and
-match it to the current session rather than taking whatever the scan returns. **A candidate is a
-marker whose `session_id` matches this session's**, recalled from context. Resolve the scope only
-on exactly one candidate, and take `project_slug` from its frontmatter: a value of `workspace`
-means workspace scope; anything else means `<workspace>/projects/<slug>/`. Output then goes to
-`<scope>/artifacts/code-auditor/`.
+`<workspace>/.claude/.workspace`. If it exists, find this session's marker to get the scope: the
+one `/hello` wrote or adopted in this session. Look it up by the marker id `/hello` logged, recalled
+from context, as `/bye` does: `<workspace>/sessions/active/<id>.md`, then
+`<workspace>/projects/*/sessions/active/<id>.md`. Read its frontmatter with `grep` or `sed`, not the
+Read tool, because opening a file under `projects/<slug>/` with the Read tool loads that project's
+`CLAUDE.md` and memory. Resolve the scope only when exactly one file matches, and take
+`project_slug` from its frontmatter: a value of `workspace` means workspace scope; anything else
+means `<workspace>/projects/<slug>/`. Output then goes to `<scope>/artifacts/code-auditor/`.
 
-**Zero candidates, or several, leaves the scope unresolved.** A session with no marker of its own
-has zero, however many markers are on disk. A workspace can have several sessions open at once, so
-the first marker a scan returns may belong to another session in another project, and a report
-filed under it is a security report in the wrong project's folder. Do not guess and do not stop:
-write to the stable per-user directory described next, as though there were no workspace, and name
-the path in the report.
+**No match, or more than one, means workspace scope.** A session that never ran `/hello`, or that
+no longer holds its marker id, has no match however many markers are on disk. Never take the first
+marker a scan returns instead: a workspace can have several sessions open at once, and a report
+filed under another session's marker is a security report in the wrong project's folder. Write to
+`<workspace>/artifacts/code-auditor/` and say in the report that the scope was not resolved, and
+why. An inspect re-run that finds no previous plan for the repo there also looks in
+`<workspace>/projects/*/artifacts/code-auditor/`, takes the most recent plan for that repo name,
+and names the file it used as the baseline, or says that none was found.
 
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
@@ -309,7 +312,7 @@ on-disk copies across distribution channels, so presence proves nothing about re
 anything another person sees — is disqualifying: do not call it, run those angles yourself, and say
 so in the report. A write *inside the checkout* that the reviewer reverts is not disqualifying, and
 is how a competent reviewer verifies a guard: it applies a mutant, watches a test fail, and puts the
-file back (measured). That is permitted, and it costs you three duties.
+file back. That is permitted, and it costs you three duties.
 **Delegate only from a clean tree** — a mutant plus a failed revert lands on uncommitted work, and
 the caller is who loses it. **Verify afterwards**: `git status` clean, HEAD unchanged, no stash
 added. **Report that it wrote and was verified**, because a read-only claim nobody checked is not a
