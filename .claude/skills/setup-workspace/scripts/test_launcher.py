@@ -16,10 +16,12 @@ silently breaks either one fails here.
 
 from __future__ import annotations
 
+import atexit
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -46,6 +48,13 @@ ALL_SHELLS = SELF_LOCATING + BAKED_ONLY
 
 PRINT_WS = '. "$1"; printf %s "$MEMNYX_WORKSPACE"'
 
+# Keep the developer's own startup files out of the shells under test. zsh reads
+# $ZDOTDIR/.zshenv even for `zsh -c`, and ZDOTDIR defaults to $HOME; bash -c reads
+# the file $BASH_ENV names. One that resets PATH hides the stand-in `claude`. An
+# empty ZDOTDIR skips the user's zsh files; the system /etc/zshenv is still read.
+EMPTY_ZDOTDIR = tempfile.mkdtemp(prefix="memnyx-zdotdir-")
+atexit.register(shutil.rmtree, EMPTY_ZDOTDIR, ignore_errors=True)
+
 
 def make_workspace(parent: Path, name: str = "ws") -> Path:
     """A minimal workspace with a generated launcher; returns its resolved path."""
@@ -61,6 +70,10 @@ def make_workspace(parent: Path, name: str = "ws") -> Path:
 def run_sh(shell: str, script: str, *args: str, cwd: Path | None = None,
            path_prefix: Path | None = None) -> subprocess.CompletedProcess:
     env = dict(os.environ)
+    env.pop("BASH_ENV", None)
+    env.pop("ENV", None)
+    if shell == "zsh":
+        env["ZDOTDIR"] = EMPTY_ZDOTDIR
     if path_prefix is not None:
         env["PATH"] = f"{path_prefix}{os.pathsep}{env['PATH']}"
     return subprocess.run(
@@ -268,3 +281,35 @@ def test_mmn_warns_but_still_launches_in_the_current_folder_when_the_workspace_i
     assert r.returncode == 0, r.stderr
     assert "FAKE-CLAUDE" in r.stdout
     assert "workspace folder" in r.stderr and str(ws) in r.stderr
+
+
+STARTUP_NOISE = "PATH=/usr/bin:/bin\necho NOISE-FROM-STARTUP\n"
+
+
+@pytest.mark.skipif(not shutil.which("zsh"), reason="zsh not installed")
+def test_zsh_tests_do_not_read_the_developers_zshenv(tmp_path, fake_claude, monkeypatch):
+    """A developer's ~/.zshenv that resets PATH must not reach these tests."""
+    zdot = tmp_path / "developer-home"
+    zdot.mkdir()
+    (zdot / ".zshenv").write_text(STARTUP_NOISE)
+    monkeypatch.setenv("ZDOTDIR", str(zdot))
+    ws = make_workspace(tmp_path)
+    r = run_sh("zsh", '. "$1"; mmn demo', str(ws / "shell" / "memnyx.sh"),
+               path_prefix=fake_claude)
+    assert r.returncode == 0, r.stderr
+    assert "NOISE-FROM-STARTUP" not in r.stdout
+    assert any(l.startswith("FAKE-CLAUDE") for l in r.stdout.splitlines())
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="bash not installed")
+def test_bash_tests_do_not_read_the_developers_bash_env(tmp_path, fake_claude, monkeypatch):
+    """A file named by $BASH_ENV that resets PATH must not reach these tests."""
+    env_file = tmp_path / "bashenv"
+    env_file.write_text(STARTUP_NOISE)
+    monkeypatch.setenv("BASH_ENV", str(env_file))
+    ws = make_workspace(tmp_path)
+    r = run_sh("bash", '. "$1"; mmn demo', str(ws / "shell" / "memnyx.sh"),
+               path_prefix=fake_claude)
+    assert r.returncode == 0, r.stderr
+    assert "NOISE-FROM-STARTUP" not in r.stdout
+    assert any(l.startswith("FAKE-CLAUDE") for l in r.stdout.splitlines())
