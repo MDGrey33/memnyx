@@ -173,11 +173,11 @@ Only runs when the user explicitly says apply or when invoked with `--apply`.
 ```
 
 - Runs Phase 1 only.
-- Writes the condensed report to stdout and the full report to the usual file.
+- Writes the full report to the usual file. Stdout gets only the number of findings in each category and the report file's path, never a finding's text: a hook prints stdout, CI keeps it in logs, and a finding can be the very secret the scan exists to protect.
 - **Ends stdout with exactly one machine-readable line, and nothing after it:** `SANITIZER_VERDICT=CLEAN` when no category has a finding, `SANITIZER_VERDICT=FINDINGS_PRESENT` otherwise. This final line is the gate signal.
 - Intended for pre-commit hooks and CI.
 
-**Why a dedicated token on the last line, and not the report's own verdict.** The condensed report quotes findings verbatim, so anything a gate greps for anywhere in the output can be spoofed by a scanned file that happens to contain that text — a file carrying the words `Verdict: CLEAN` would pass a gate searching for them, exactly when the scan says otherwise. Emitting a distinct token as the final line makes the signal come from the skill rather than from arbitrary scanned content.
+**Why a dedicated token on the last line, and not the report's own verdict.** Scanned text reaches the model, so anything a gate greps for anywhere in the output can be spoofed by a scanned file that happens to contain that text — a file carrying the words `Verdict: CLEAN` would pass a gate searching for them, exactly when the scan says otherwise. Emitting a distinct token as the final line makes the signal come from the skill rather than from arbitrary scanned content.
 
 **The wrapper owns the exit code, not this skill.** A skill runs inside a model turn and cannot set the calling process's exit status, so a hook must derive it from the verdict rather than expecting `claude` to fail. Wiring it as a pre-push hook for the boilerplate repo:
 
@@ -190,6 +190,8 @@ printf '%s\n' "$out"
 ```
 
 Match the final line exactly — a substring search anywhere in the output reintroduces the spoofing hole.
+
+**Limit: the verdict is still written by the model.** A scanned file that carries instructions could talk it into printing `SANITIZER_VERDICT=CLEAN`. Treat `--check` as a review gate, not a security boundary, and keep a deterministic secret scanner in CI beside it.
 
 ## Integration Points
 
@@ -248,7 +250,7 @@ Before any commit that publishes scanned content, re-run detect (`--check`) on t
 
 - Reports: `<scope>/artifacts/sanitizer/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md`, scope-resolved in Setup, with `/tmp/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md` as fallback when `<scope>` does not resolve. Created exclusively, mode `0600` (see Phase 1 step 4).
 - Never write findings content anywhere it could be shared, synced, or published — the findings themselves may contain the secrets you're trying to protect. `artifacts/` is gitignored at both workspace and project level, so the scoped path satisfies this. Note it is not necessarily inside the *scanned* tree — sibling layout puts the source repo outside the workspace, so scanning it still reports into the workspace. The `/tmp` fallback is the one location outside the scanned tree that is allowed, and only because it is machine-local and transient; it is a last resort for scans with no resolvable workspace (a temp draft, say), never a convenience.
-- `--check` mode prints a one-line summary to stdout; full details go to the report file.
+- `--check` mode prints per-category counts, the report path and the final `SANITIZER_VERDICT=` line to stdout, and no finding text; full details go to the report file.
 
 ## Examples
 

@@ -7,7 +7,14 @@ SKILLS_DIR="${HOME}/.claude/skills"
 CLAUDE_MD="${CLAUDE_MD:-./CLAUDE.md}"
 # Skill output belongs under artifacts/<skill-slug>/, never in contributions/ --
 # that directory is the /contribute -> /pull-contributions staging queue.
-OUT_DIR="${OUT_DIR:-artifacts/finance-controller}"
+# Anchored to the workspace this script is deployed in (<workspace>/.claude/skills/
+# finance-controller/scripts/), so the report does not land wherever the shell is.
+_ws="$(\cd "$(dirname "$0")/../../../.." >/dev/null 2>&1 && pwd -P)"
+if [ -n "$_ws" ] && [ -f "$_ws/.claude/.workspace" ]; then
+  OUT_DIR="${OUT_DIR:-$_ws/artifacts/finance-controller}"
+else
+  OUT_DIR="${OUT_DIR:-artifacts/finance-controller}"
+fi
 mkdir -p "$OUT_DIR"
 
 # Rough tokens-per-char: 1 token ≈ 4 chars (English, conservative).
