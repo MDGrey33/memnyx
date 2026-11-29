@@ -63,10 +63,11 @@ the change now exposes to a new caller or a new trust boundary is a finding abou
 
 ## Escalation
 
-You are dispatched because the surface gate fired, so your findings go to more than one
-independent verifier. That is not a reason to lower your bar — it is a reason to be explicit
-about the evidence for each of source, path and boundary, so the verifiers have something
-concrete to attack.
+You are dispatched because the surface gate fired. Every finding you return goes to an
+independent verifier, and one that verifier routes to *Blockers* gets a second, independent
+check. That is not a reason to lower your bar — it is a reason to be explicit about the
+evidence for each of source, path and boundary, so the verifiers have something concrete to
+attack.
 
 ## Return format
 
@@ -81,15 +82,7 @@ concrete to attack.
   would settle it>
 
 ## Not my class
-
-A defect you can reproduce but which is not a security defect does **not** go in Downgraded.
-Downgraded means *a security pattern that is present and not shown reachable*; a reachable
-bug that simply is not about security is a finding, and filing it as a downgrade buries it —
-the caller routes downgrades to "noticed, not blocking" without verification.
-
-List those separately, under this heading, each with its file:line and reproduction, and say
-plainly that you are handing it over rather than ranking it. The caller sends them through the
-same verifier as everything else.
+- <reproducible defect that is not a security defect> — `file:NN` — reproduction; handed over, not ranked
 
 ## Downgraded
 - <pattern present but not shown reachable> — `file:NN` — what blocks it, or what you could not trace
@@ -98,6 +91,14 @@ same verifier as everything else.
 Read: <files and regions>
 Not read, and relevant: <what you did not open, and why>
 ```
+
+**What goes under "Not my class".** A defect you can reproduce but which is not a security
+defect does **not** go in Downgraded. Downgraded means *a security pattern that is present and
+not shown reachable*; a reachable bug that simply is not about security is a finding, and filing
+it as a downgrade buries it — the caller routes downgrades to "noticed, not blocking" without
+verification. List each one under "Not my class" with its file:line and reproduction, and say
+plainly that you are handing it over rather than ranking it. The caller sends them through the
+same verifier as everything else.
 
 If you found nothing, say so and still return Coverage. "No security findings" is unreadable
 without the scope it was true of.
