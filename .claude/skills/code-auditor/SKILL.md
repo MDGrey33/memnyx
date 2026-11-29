@@ -132,10 +132,10 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   The action shape needs the same treatment, one level out: **for a test named after a key, a click
   or a command, trace what the user's action actually delivers to the code under test.** A test named
   for the `q` key that sent a `Quit` variant could not fail for `q`, because the key arrives as a
-  letter and becomes a quit further in; it passed over a live defect and read as coverage (kybos
-  F121). And when a test is *edited* to fix behaviour, ask what it used to forbid: a banner fix
+  letter and becomes a quit further in; it passed over a live defect and read as coverage.
+  And when a test is *edited* to fix behaviour, ask what it used to forbid: a banner fix
   removed the only assertion about what that render path may not draw, after which a build making a
-  real ceremony announce itself as practice passed every test in the workspace (F126). A test changed
+  real ceremony announce itself as practice passed every test in the workspace. A test changed
   to assert something new is the likeliest place for a guard to vanish, because the diff looks like an
   improvement.
 
@@ -216,8 +216,8 @@ wrong against the code around it, and that is the defect class a diff-scoped rea
   **When the added check detects a change** (has the size, the file or the state moved since last
   time), also name what it compares against, and confirm that is the state of the output — what is
   on screen, on disk or sent — not an earlier reading of the input. A baseline taken at the previous
-  check, or when an event arrived, lets the output drift from it while both readings agree. kybos
-  F150 took three audit rounds, each finding a narrower form of the same stale baseline, before the
+  check, or when an event arrived, lets the output drift from it while both readings agree. One such
+  defect took three audit rounds, each finding a narrower form of the same stale baseline, before the
   window size was compared with the size last drawn.
 - **Expansion is driven by a specific question**, never by general thoroughness. "Does any caller
   pass null here" justifies opening callers. "Let me understand this module" does not.
@@ -303,13 +303,13 @@ outside it.
 command name, and at least one of them posts to the pull request as an unconditional step rather
 than behind a flag — so banning flags alone does not protect you. Before delegating: establish
 which implementation resolves (the cheap version is asking which one
-resolves *in this session*, not whether a marketplace copy exists — this machine carries four
-on-disk copies across three distribution channels, so presence proves nothing about resolution), pass no flag that comments, posts, or fixes.
+resolves *in this session*, not whether a marketplace copy exists — a machine can carry several
+on-disk copies across distribution channels, so presence proves nothing about resolution), pass no flag that comments, posts, or fixes.
 **Then distinguish two kinds of write.** An *outward* write — a PR comment, a posted review,
 anything another person sees — is disqualifying: do not call it, run those angles yourself, and say
 so in the report. A write *inside the checkout* that the reviewer reverts is not disqualifying, and
 is how a competent reviewer verifies a guard: it applies a mutant, watches a test fail, and puts the
-file back (measured, kybos 2026-09-27). That is permitted, and it costs you three duties.
+file back (measured). That is permitted, and it costs you three duties.
 **Delegate only from a clean tree** — a mutant plus a failed revert lands on uncommitted work, and
 the caller is who loses it. **Verify afterwards**: `git status` clean, HEAD unchanged, no stash
 added. **Report that it wrote and was verified**, because a read-only claim nobody checked is not a
@@ -338,8 +338,7 @@ pass already had. Treat those three as the spending order, and stop when the que
   verifier goes out only **after** the first routes a security finding to *Blockers*, because a
   second opinion is worth paying for on what would stop a release and worth nothing on a finding
   already downgraded. Dispatched in parallel on a finding the first pass then downgrades, it is
-  pure duplication — measured at a fifth of one run's spend, agreeing on every point (kybos,
-  2026-09-22).
+  pure duplication — measured at a fifth of one run's spend, agreeing on every point.
 - **Hand over anchors, not files.** You have the shell; agents do not. Locate the lines first and
   give each agent `file:line` ranges. An agent told to read a directory will read all of it to
   answer a question about a few lines, because it has no cheaper way to find them.
@@ -351,7 +350,7 @@ pass already had. Treat those three as the spending order, and stop when the que
 - **Settle by running before you verify, wherever one safe command decides it.** A claim about
   shell semantics, an exit code, a flag's effect or a file's existence is cheaper to run than to
   reason about, and reasoning gets it wrong: a claim that a script exits 1 where it documents 2
-  survived two independent finders and a verifier, and one command refuted it (kybos, 2026-09-22).
+  survived two independent finders and a verifier, and one command refuted it.
   Run it yourself first — read-only, within your own permissions — and dispatch the verifier only
   with what is left. This is the ladder applied to verification, and it is the one place where
   having the shell beats having independence.
