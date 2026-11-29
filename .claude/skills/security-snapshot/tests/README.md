@@ -1,7 +1,10 @@
 # Tests
 
-Needs `boto3`, the same as the skill: the capture tests import `posture_snapshot.py`,
-which imports it. Install it as `SKILL.md` describes. The dashboard's JavaScript tests (`tests/js/`) need
+Needs Python 3.10 or later and `boto3`, the same as the skill: the capture tests import
+`posture_snapshot.py`, which imports it. Install it as `SKILL.md` describes. The
+`python3` that ships with macOS is 3.9 and too old; with `uv`, this runs the suite
+without installing anything:
+`uv run --no-project --python 3.12 --with pytest --with boto3 pytest tests`. The dashboard's JavaScript tests (`tests/js/`) need
 `node` and no packages; `test_dashboard_js.py` runs them, and skips them when node is absent.
 
 ```bash
@@ -36,12 +39,22 @@ makes up every date, count, package name, version and advisory id from a fixed
 seed, and writes the same files every time.
 
 ```bash
-python3 tests/make_fixtures.py   # rewrites tests/fixtures/pair-a
+python3 tests/make_fixtures.py             # rewrites tests/fixtures/pair-a
+python3 tests/make_fixtures.py --out DIR   # writes the pair somewhere else
 ```
+
+The generator needs the same Python 3.10+ and `boto3` as the tests, since it
+imports the skill's scripts. Before writing, it deletes what the pair no longer
+holds: a dated folder of another pair, or a stray file inside one of its own
+folders. Nothing else in the output folder is touched.
 
 `test_fixtures_synthetic.py` fails if a committed file differs from what the
 generator writes, so a fixture cannot be edited by hand or swapped for real
-data. `test_fixtures_clean.py` checks that every identifier in them is an alias
+data. It also runs the generator in a fresh interpreter with another hash seed,
+so output that depends on set or dict order fails too, and it checks that the
+pair holds the cases an invented estate would otherwise leave to chance: an
+offender only Inspector sees and one only GitHub sees, an AMI with critical
+findings, and packages with no medium findings. `test_fixtures_clean.py` checks that every identifier in them is an alias
 (`svc-NN`, `ns-N`, generated layer digests and AMI ids) and fails on any
 unclassified field. Advisory ids use the year 0000 (`CVE-0000-NNNNN`), which no
 real CVE can have.
