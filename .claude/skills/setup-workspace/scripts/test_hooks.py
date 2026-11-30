@@ -377,9 +377,11 @@ def test_hook_without_jq_says_the_summary_was_not_saved(tmp_path):
     deploy_scripts(ws)
     bin_dir = tmp_path / "bin-without-jq"
     bin_dir.mkdir()
+    # lexists, not exists: where /bin is a link to /usr/bin (Ubuntu), each name comes
+    # twice, and a dangling link there makes exists() false on the second pass.
     for d in ("/bin", "/usr/bin"):
         for tool in Path(d).iterdir():
-            if tool.name != "jq" and not (bin_dir / tool.name).exists():
+            if tool.name != "jq" and not os.path.lexists(bin_dir / tool.name):
                 (bin_dir / tool.name).symlink_to(tool)
     proc = subprocess.run(
         ["/bin/bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
