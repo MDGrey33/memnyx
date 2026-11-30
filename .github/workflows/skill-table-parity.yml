@@ -5,9 +5,16 @@ name: skill-table parity
 #                             the skill tables in README.md, CLAUDE.md, and
 #                             the generated-workspace template. See
 #                             scripts/check_skill_tables.py for the rationale.
+#                             Also runs scripts/validate_code_auditor.py, which
+#                             checks that skill's internal contracts still close
+#                             (its agents' vocabularies against the files that
+#                             consume them). Its own self-test runs in the job
+#                             below, so a gate that stops being able to fail is
+#                             caught rather than trusted.
 #   setup-workspace-tests   — regression tests for the setup-workspace scripts
 #                             (add_project.py CLAUDE.md generate/patch behavior,
-#                             fork-overlay source resolution) and the parity
+#                             fork-overlay source resolution, the mmn shell launcher
+#                             across bash, dash, zsh and ksh) and the parity
 #                             checker's union logic. See the test_*.py files under
 #                             .claude/skills/setup-workspace/scripts/ and scripts/.
 
@@ -36,6 +43,8 @@ jobs:
           python-version: "3.12"
       - name: Check skill-table parity
         run: python3 scripts/check_skill_tables.py
+      - name: Check code-auditor package structure
+        run: python3 scripts/validate_code_auditor.py
 
   setup-workspace-tests:
     runs-on: ubuntu-latest
@@ -44,6 +53,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install the shells the launcher tests exercise
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh ksh
+          for s in bash dash zsh ksh; do printf '%s: ' "$s"; command -v "$s"; done
       - run: pip install pytest
       - name: Test setup-workspace + parity-checker scripts
         run: pytest .claude/skills/setup-workspace/scripts/ scripts/ -v
