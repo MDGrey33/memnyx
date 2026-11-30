@@ -378,15 +378,36 @@ def test_saves_in_the_same_second_each_keep_their_summary(tmp_path):
             capture_output=True, text=True, env=env,
         )
         assert proc.returncode == 0
+    # Each save has its own file. The name carries the session id's first 8 characters
+    # (a trailing hyphen trimmed), and its number follows save order. An id that is not
+    # in Claude Code's shape, like this path, becomes "unknown".
     log = ws / "artifacts/compaction-safeguard/log"
-    logs = sorted(log.glob("*-auto.md"))
-    assert sorted(p.read_text().split("## The summary as produced")[1].strip() for p in logs) \
-        == sorted(s for _, s in saves)
-    # The name carries the session id (its first 8 characters), to find a session's log.
-    assert any(p.name.startswith("2030-01-01-000000-SESSION-") for p in logs)
-    # A session id shaped like a path stays a name inside the log folder.
-    assert [p.name for p in log.iterdir()] and all(p.parent == log for p in logs)
-    assert not list(tmp_path.rglob("escape*"))
+    # Nothing was written outside the log folder.
+    assert [p.parent for p in tmp_path.rglob("*.md") if p.parent != log
+            and not p.is_relative_to(ws / ".claude")] == []
+    got = {p.name: p.read_text().split("## The summary as produced")[1].strip()
+           for p in log.iterdir()}
+    assert got == {
+        "2030-01-01-000000-SESSION-01-auto.md": "first",
+        "2030-01-01-000000-SESSION-02-auto.md": "second",
+        "2030-01-01-000000-SESSION-03-auto.md": "third",
+        "2030-01-01-000000-unknown-01-auto.md": "fourth",
+    }
+
+
+def test_hook_says_so_when_the_log_cannot_be_written(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("")
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "session_id": "S", "compact_summary": "kept"}),
+        capture_output=True, text=True, env={**BASE_ENV, "COMPACTION_LOG_DIR": str(blocker)},
+    )
+    # Exit 1, not 0: Claude Code shows stderr only for a non-zero exit (PostCompact cannot block).
+    assert proc.returncode == 1
+    assert "the summary was not saved: cannot create a log file in" in proc.stderr
 
 
 def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
