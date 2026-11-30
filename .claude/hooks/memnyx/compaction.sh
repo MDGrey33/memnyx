@@ -99,7 +99,19 @@ post)
     dir=${COMPACTION_LOG_DIR:-$ws/artifacts/compaction-safeguard/log}
     mkdir -p "$dir"
     t=$(field .trigger); case "$t" in manual | auto) ;; *) t=unknown ;; esac
-    f="$dir/$(date +%Y-%m-%d-%H%M%S)-$t.md"
+    # One file per save, so two saves in the same second never overwrite each
+    # other: the name carries the session (only in the shape Claude Code gives
+    # it, since it becomes part of a path), and the file is created with
+    # noclobber, trying -2, -3, ... when the name is taken.
+    s=$(field .session_id); [[ $s =~ ^[A-Za-z0-9-]{1,64}$ ]] || s=unknown
+    stamp="$(date +%Y-%m-%d-%H%M%S)-${s:0:8}"
+    f="" n=1
+    while [ "$n" -le 100 ]; do
+        c="$dir/$stamp-$t.md"; [ "$n" -gt 1 ] && c="$dir/$stamp-$n-$t.md"
+        if (set -C; : >"$c") 2>/dev/null; then f=$c; break; fi
+        n=$((n + 1))
+    done
+    [ -n "$f" ] || exit 0
     {
         echo "# Compaction $(date +%Y-%m-%dT%H:%M:%S%z)"
         echo

@@ -360,6 +360,35 @@ def test_hook_logs_under_workspace_artifacts(tmp_path):
     assert len(logs) == 1 and "kept" in logs[0].read_text()
 
 
+def test_saves_in_the_same_second_each_keep_their_summary(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    # A fake `date` pins every save to the same second.
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "date").write_text("#!/bin/sh\necho 2030-01-01-000000\n")
+    (shim / "date").chmod(0o755)
+    env = {"PATH": f"{shim}:{BASE_ENV['PATH']}"}
+    saves = [("SESSION-A", "first"), ("SESSION-B", "second"), ("SESSION-A", "third"),
+             ("../../escape", "fourth")]
+    for sid, summary in saves:
+        proc = subprocess.run(
+            ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+            input=json.dumps({"trigger": "auto", "session_id": sid, "compact_summary": summary}),
+            capture_output=True, text=True, env=env,
+        )
+        assert proc.returncode == 0
+    log = ws / "artifacts/compaction-safeguard/log"
+    logs = sorted(log.glob("*-auto.md"))
+    assert sorted(p.read_text().split("## The summary as produced")[1].strip() for p in logs) \
+        == sorted(s for _, s in saves)
+    # The name carries the session id (its first 8 characters), to find a session's log.
+    assert any(p.name.startswith("2030-01-01-000000-SESSION-") for p in logs)
+    # A session id shaped like a path stays a name inside the log folder.
+    assert [p.name for p in log.iterdir()] and all(p.parent == log for p in logs)
+    assert not list(tmp_path.rglob("escape*"))
+
+
 def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
     ws = make_ws(tmp_path)
     deploy_scripts(ws)
