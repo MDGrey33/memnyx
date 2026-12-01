@@ -53,7 +53,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - **Google Workspace email** — resolve from the most reliable source available:
      1. `atlassianUserInfo.email` (primary — works for any engineering shop with Jira/Confluence access).
      2. `slack_read_user_profile.profile.email` (fallback if Atlassian is unavailable).
-     3. The `gws drive about get` pre-flight call → `user.emailAddress`, when `gws` passed pre-flight.
+     3. The `gws drive about get` pre-flight call → `user.emailAddress`, when `gws` passed pre-flight. Used this way it cannot also serve as the account check in step 4, so note "gws account not cross-checked" next to Drive on the `**Sources checked**` line, and do not write it back to `identity.md` (a cached copy would pass the next run's check against gws itself).
      4. `mcp__claude_ai_Google_Drive__list_recent_files` → `owners[0].emailAddress` (last automated fallback; only works if the user owns at least one file).
      5. Ask the user.
    - **GitHub username** — `gh` supports multiple authenticated accounts. The skill targets the cached business handle without modifying the active session (see step 4 GitHub section for the shared script). Resolve as follows:
@@ -75,7 +75,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    **Date conversion** — the local-day window is `[date 00:00:00, next_day 00:00:00)` in the user's IANA TZ. Compute:
    - `tz_offset` from the IANA name (e.g., `Asia/Dubai` → `+04:00`, `Europe/London` → `+01:00` BST or `+00:00` GMT depending on date).
    - `local_start = {date}T00:00:00{tz_offset}` and `local_end = {next_day}T00:00:00{tz_offset}`.
-   - `utc_start = local_start.astimezone(UTC)` and `utc_end = local_end.astimezone(UTC)`.
+   - `utc_start = local_start.astimezone(UTC)` and `utc_end = local_end.astimezone(UTC)`. Query templates below write these as `UTC_START` and `UTC_END`.
 
    Worked example for `date=2026-04-30`, `tz=Asia/Dubai`:
    - `local_start = 2026-04-30T00:00:00+04:00` → `utc_start = 2026-04-29T20:00:00Z`
@@ -107,9 +107,9 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    | Jira | `nextPageToken` — pass it back until `isLast: true` |
    | Confluence | `cursor` — loop until no next cursor |
    | GitHub (`gh`) | `--limit 100` per query is effectively always enough for a single day; warn-if-hit rather than paginate further |
-   | Drive | `pageToken` — loop until no next page |
+   | Drive | `pageToken` — loop until no next page (the `gws` edits call and the MCP route stop earlier; see Drive below) |
 
-   **Stop-and-flag rule**: this skill always operates at single-day, single-user granularity (multi-day args loop one day at a time). At that scope, if pagination hits 5+ pages on any single source — stop and flag. 500 events from one source on one day for one person is anomalous — almost always a wrong date boundary or a missing identity filter. Don't carry the assumption beyond this scope.
+   **Stop-and-flag rule**: this skill always operates at single-day, single-user granularity (multi-day args loop one day at a time). At that scope, if pagination hits 5+ pages on any single source — stop and flag. 500 events from one source on one day for one person is anomalous — almost always a wrong date boundary or a missing identity filter. Don't carry the assumption beyond this scope. Drive's `gws` route has its own limits, set in its section below.
 
    **On partial failure**: see Status semantics in step 3 — set Status=PARTIAL, /log status=WARNING, list the failed source under `## Gaps` with its error reason, capture what's available, do not abort.
 
@@ -152,22 +152,27 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - For each result: capture the space, title, type of contribution (created vs. updated, page vs. comment), and the URL
 
    **Google Drive:** use the route pre-flight chose: `gws` when it passed, otherwise the MCP.
-   - **`gws`** (preferred). Send each command bare, exactly as below: no `cd`, pipe or redirection, or it stops matching its allow rule and a sub-agent is refused. Search with `owners` and `writers`; the response fields `ownedByMe`, `modifiedByMeTime` and `viewedByMeTime` (response fields, not search terms) confirm the user's own actions rather than inferring them. Two calls per day, `UTC_START`/`UTC_END` as in the date-boundary rules above, paginating on `nextPageToken` via `"pageToken"` in `--params`. The `corpora`/`includeItemsFromAllDrives`/`supportsAllDrives` parameters bring in shared drives. `gws` prints a status line on stderr, so parse stdout only.
+   - **`gws`** (preferred). First compare the `user.emailAddress` from the pre-flight call with the Google Workspace email resolved in step 2, ignoring case. If they differ, gws is signed in to another account (a personal one, say): treat gws as unavailable, use the MCP, log a WARNING via `/log`, and note "gws signed in as another account (<gws address>, expected <resolved address>)" next to Drive on the `**Sources checked**` line, so an alias domain can be told from a wrong account. Never collect from the other account.
+
+     Send each command bare, exactly as below: no `cd`, pipe or redirection, or it stops matching its allow rule and a sub-agent is refused. A workspace whose `settings.json` predates this route lacks those rules, and sync does not update `settings.json`; add `Bash(gws drive about get *)` and `Bash(gws drive files list *)` by hand, or sub-agents fall back to the MCP. Search with `owners` and `writers`; the response fields `ownedByMe`, `modifiedByMeTime` and `viewedByMeTime` (response fields, not search terms) confirm the user's own actions rather than inferring them. Three calls per day, `UTC_START`/`UTC_END` as in the date-boundary rules above, paginating on `nextPageToken` via `"pageToken"` in `--params`. The `corpora`/`includeItemsFromAllDrives`/`supportsAllDrives` parameters bring in shared drives. `gws` prints a status line on stderr, so parse stdout only.
 
      ```
-     gws drive files list --params '{"q":"(\"me\" in owners or \"me\" in writers) and modifiedTime >= \"UTC_START\" and trashed = false","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
+     gws drive files list --params '{"q":"(\"me\" in owners or \"me\" in writers) and createdTime >= \"UTC_START\" and createdTime < \"UTC_END\" and trashed = false","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
+     gws drive files list --params '{"q":"(\"me\" in owners or \"me\" in writers) and modifiedTime >= \"UTC_START\" and trashed = false","orderBy":"modifiedByMeTime desc","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
      gws drive files list --params '{"q":"viewedByMeTime >= \"UTC_START\" and viewedByMeTime < \"UTC_END\" and trashed = false","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime,viewedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
      ```
 
-     Classify each file once, deduplicated by `id`, from both calls, taking the first class that fits:
+     The first call finds files created that day that the user owns or can edit, which includes meeting notes a colleague's meeting shared with them. The second finds edits; it has no upper bound on `modifiedTime`, because a file the user edited in the window may have been edited since by someone else, and it is sorted by the user's own edit time, newest first, so stop paging after a page whose last file carrying a `modifiedByMeTime` is before `UTC_START`: later pages hold only older edits. Files with no `modifiedByMeTime` (never edited by the user) carry no edit; skip them, and never stop on them, wherever Drive sorts them. A page with no dated file does not stop the loop; the 10-page stop below bounds it. For a date months back the second call pages through the user's later edits first; stop at 10 pages and note Drive as partial. The third finds views.
+
+     Classify each file once, deduplicated by `id`, from all three calls, taking the first class that fits:
      - **Skip** folders and shortcuts (`application/vnd.google-apps.folder`, `application/vnd.google-apps.shortcut`): they are containers, not work.
-     - **Meeting artefact**: Gemini meeting notes (title ends "Notes by Gemini") and Meet recordings created in the window, whatever their other timestamps. Older ones fall through to the classes below. Drive records Gemini's write under the owner's name within about a minute of creation, so `modifiedByMeTime` does not show the user wrote them. List every one as a meeting artefact (evidence the meeting happened), never as the user's writing: one line per meeting, merging copies with the same title, since one meeting can leave more than one notes file.
+     - **Meeting artefact**: Gemini meeting notes and Meet recordings created in the window, whatever their other timestamps. Notes carry a title ending "Notes by Gemini" (in the account's language); recordings are video files (`video/*`) named the way Meet names them (the meeting title, date and time, then "Recording"); any other video is an ordinary file. Older ones fall through to the classes below. Drive records Gemini's write under the owner's name within about a minute of creation, so `modifiedByMeTime` does not show the user wrote them. List every one as a meeting artefact (evidence the meeting happened), never as the user's writing: one line per meeting, merging copies with the same title, since one meeting can leave more than one notes file.
      - **Created**: `ownedByMe` is true and `createdTime` falls in the window. If `modifiedByMeTime` is present at all (the user has edited it, even after the window) it is the user's new document; if it is absent, list it as created in their Drive, not as their writing.
      - **Edited**: `modifiedByMeTime` falls in the window. Shared-drive files have no owner, so a file the user created in a shared drive lands here, through its edit time.
-     - **Viewed**: from the second call, the rest. List as viewed, never as authored.
-     - **Drop** anything else from the first call. A file someone else created, which the user can edit but did not, appears there only because of `"me" in writers`; it is not the user's activity.
+     - **Viewed**: from the third call, the rest. List as viewed, never as authored.
+     - **Drop** anything else from the first two calls. A file someone else created, which the user can edit but did not, appears there only because of `"me" in writers`; it is not the user's activity.
 
-     Coverage notes go on the file's `**Sources checked**` line next to Drive, not under `## Gaps` (Drive answered; these are limits of what it keeps): for a past date, "edits and views repeated after this date are not visible", because `modifiedByMeTime` and `viewedByMeTime` hold only the user's latest edit and view; and "partial", when a response has `incompleteSearch: true`. Neither changes the status. The first call has no upper bound on `modifiedTime`, because a file the user edited in the window may have been edited since by someone else, so it returns more files for older dates. So the stop-and-flag rule applies to the files kept after classification (flag at 500 or more), and the first call stops paging at 10 pages, with Drive noted as partial. If a `gws` call fails mid-run, discard that day's `gws` results and collect the day through the MCP, noting the switch next to Drive on the `**Sources checked**` line; if the MCP is unavailable too, keep what `gws` returned and note Drive as partial there. Drive is optional, so neither case changes the status.
+     Coverage notes go on the file's `**Sources checked**` line next to Drive, not under `## Gaps`, because Drive answered and these are limits of what it keeps: for a past date, "edits and views repeated after this date are not visible", because `modifiedByMeTime` and `viewedByMeTime` hold only the user's latest edit and view; "partial", when a response has `incompleteSearch: true` or the second call hit its 10-page stop. Neither changes the status. The stop-and-flag rule applies to the files kept after classification (flag at 500 or more), not to raw pages. If a `gws` call fails mid-run, discard that day's `gws` results and collect the day through the MCP, noting the switch next to Drive on the `**Sources checked**` line. If the MCP is unavailable too, keep what `gws` returned and list the failure under `## Gaps` with the error (it is a runtime failure, not a limit of the data). Drive is optional, so neither case changes the status.
 
    - **Google Drive MCP** (when `gws` is unavailable). **The MCP's query language only supports `title`, `fullText`, `mimeType`, `modifiedTime`, `viewedByMeTime` as query terms.** `owners` is **not** a supported field — neither `'email' in owners` nor `'me' in owners` works (both return *"Unsupported query field"*). Use a two-pronged approach instead:
 
@@ -185,7 +190,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
      Deduplicate the union by `id`.
 
    - For each result: capture title, MIME type, action, and the file URL. The action comes from the classification above on the `gws` route; on the MCP route it is inferred from `createdTime` vs. `modifiedTime`.
-   - **Note on authorship inference (MCP route)**: the search response doesn't reliably name the writer for non-owned files. For items only surfaced via query (2), the user *touched* the file but may not have edited it. Flag uncertain items in `## Gaps` (e.g., *"Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed"*) rather than asserting they edited.
+   - **Note on authorship inference (MCP route)**: the search response doesn't reliably name the writer for non-owned files. For items only surfaced via query (2), the user *touched* the file but may not have edited it. Note uncertain items next to Drive on the `**Sources checked**` line (e.g., *"items surfaced via viewedByMeTime: authorship not confirmed"*) rather than asserting they edited.
 
    **Oversized responses (50KB+):** Write a targeted extraction script on the fly based on the actual response structure. Don't use pre-baked scripts — MCP schemas change.
 
@@ -209,7 +214,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 
    **Re-run on the same date**: overwrite the file. Add a header line `**Re-collection**: previous run superseded YYYY-MM-DD HH:MM:SS` (UTC) below the title so the user can see this is a re-collection, not a fresh first run.
 
-   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. DMs are universally inaccessible via MCP — the user is asked about them at the end (step 9), they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive: neither gws nor the Drive MCP available`, `Confluence: timed out on page 2 — partial coverage`, `Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed`. Most files should have an empty Gaps section.
+   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. DMs are universally inaccessible via MCP — the user is asked about them at the end (step 9), they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive: neither gws nor the Drive MCP available`, `Confluence: timed out on page 2 — partial coverage`. Most files should have an empty Gaps section.
 
    ```markdown
    # My Activity: YYYY-MM-DD
