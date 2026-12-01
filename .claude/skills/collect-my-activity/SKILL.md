@@ -26,6 +26,11 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - **Slack MCP**: Check the Slack tools are available. They load under an MCP-server prefix (e.g. `mcp__<server>__slack_search_public_and_private`) and may be **deferred** — registered by name but schema-unloaded until fetched. Three states, not two: (a) the tools are available → proceed; (b) only an `authenticate`/`complete_authentication` tool is present → the server is a claude.ai connector awaiting interactive sign-in, so ask the user to run `/mcp`, select the Slack connector, and authenticate, then continue — this is recoverable, do **not** fail; (c) genuinely absent → fail (see below).
    - **Atlassian MCP**: Check the Atlassian (Jira/Confluence) tools are available. They load under an MCP-server prefix (e.g. `mcp__<server>__searchJiraIssuesUsingJql`; on claude.ai `mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql`, where the server part is what tells V2 from V1) and may be **deferred** — registered by name but schema-unloaded until fetched. Three states, not two: (a) the tools are available → proceed; (b) only an `authenticate`/`complete_authentication` tool is present → the server is a claude.ai connector awaiting interactive sign-in, so ask the user to run `/mcp`, select the Atlassian connector, and authenticate, then continue — this is recoverable, do **not** fail; (c) genuinely absent → fail (see below). On claude.ai the connector is Atlassian MCP (`claude_ai_Atlassian_MCP`, Atlassian's V2 endpoint); the older `claude_ai_Atlassian` and `claude_ai_Atlassian_Rovo` connectors run on Atlassian's V1 endpoint, which is being retired (removal 2027-03-01), and don't count as available. The Jira and Confluence steps below use that connector's tool names and parameters (`view`, `nextPageToken`, `cursor`); another Atlassian server needs them adapted.
    - **`gh` CLI**: Check if `gh` is available (`which gh`). Expected but not blocking. If missing, log a warning via `/log` (`status=WARNING detail=gh CLI not available — GitHub data will be missing. Install with: brew install gh && gh auth login`), mark as a gap, and continue.
+   - **Google Drive**: optional; two routes, tried in this order.
+     1. **Google Workspace CLI (`gws`)**, preferred: its Drive queries confirm authorship (see step 4). If `gws` is on `PATH`, one read-only call, `gws drive about get --params '{"fields":"user(emailAddress)"}'`, confirms it is the Google Workspace CLI and is signed in. A failure (not signed in, a refused call, or an unrelated tool of the same name) moves on to the MCP.
+     2. **Google Drive MCP**: use it when its tools answer. Missing tools, or a refusal such as "needs reconnecting", count as unavailable.
+
+     If neither route works, collect the other sources, mark Drive as a gap, and tell the user in the final report how to set up either: install the Google Workspace CLI (Homebrew formula `googleworkspace-cli`; the formula named `gws` is an unrelated tool) and run `gws auth login` (it needs an OAuth client: `gws auth setup` creates one), or connect a Google Drive MCP server (on claude.ai, `/mcp` → the Google Drive connector).
 
    If Slack or Atlassian MCP is missing, **stop and write a failure status**:
 
@@ -48,8 +53,9 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - **Google Workspace email** — resolve from the most reliable source available:
      1. `atlassianUserInfo.email` (primary — works for any engineering shop with Jira/Confluence access).
      2. `slack_read_user_profile.profile.email` (fallback if Atlassian is unavailable).
-     3. `mcp__claude_ai_Google_Drive__list_recent_files` → `owners[0].emailAddress` (last automated fallback; only works if the user owns at least one file).
-     4. Ask the user.
+     3. The `gws drive about get` pre-flight call → `user.emailAddress`, when `gws` passed pre-flight.
+     4. `mcp__claude_ai_Google_Drive__list_recent_files` → `owners[0].emailAddress` (last automated fallback; only works if the user owns at least one file).
+     5. Ask the user.
    - **GitHub username** — `gh` supports multiple authenticated accounts. The skill targets the cached business handle without modifying the active session (see step 4 GitHub section for the shared script). Resolve as follows:
      - If cached in `## Profile`, use it. Verify it's still authenticated via `gh auth status` (parse for `Logged in to github.com account <handle>`). If the cached handle isn't in `gh auth status`, **fail loud** (FAILED) with re-auth instructions: `gh auth login --hostname github.com`.
      - If not cached, parse `gh auth status` for `Logged in to github.com account <handle>` lines:
@@ -145,8 +151,25 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - The `contributor` field already covers comments — a comment is a Confluence contribution. No separate comment query needed.
    - For each result: capture the space, title, type of contribution (created vs. updated, page vs. comment), and the URL
 
-   **Google Drive:**
-   - **The MCP's query language only supports `title`, `fullText`, `mimeType`, `modifiedTime`, `viewedByMeTime` as query terms.** `owners` is **not** a supported field — neither `'email' in owners` nor `'me' in owners` works (both return *"Unsupported query field"*). Use a two-pronged approach instead:
+   **Google Drive:** use the route pre-flight chose: `gws` when it passed, otherwise the MCP.
+   - **`gws`** (preferred). Send each command bare, exactly as below: no `cd`, pipe or redirection, or it stops matching its allow rule and a sub-agent is refused. Search with `owners` and `writers`; the response fields `ownedByMe`, `modifiedByMeTime` and `viewedByMeTime` (response fields, not search terms) confirm the user's own actions rather than inferring them. Two calls per day, `UTC_START`/`UTC_END` as in the date-boundary rules above, paginating on `nextPageToken` via `"pageToken"` in `--params`. The `corpora`/`includeItemsFromAllDrives`/`supportsAllDrives` parameters bring in shared drives. `gws` prints a status line on stderr, so parse stdout only.
+
+     ```
+     gws drive files list --params '{"q":"(\"me\" in owners or \"me\" in writers) and modifiedTime >= \"UTC_START\" and trashed = false","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
+     gws drive files list --params '{"q":"viewedByMeTime >= \"UTC_START\" and viewedByMeTime < \"UTC_END\" and trashed = false","fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink,ownedByMe,createdTime,modifiedTime,modifiedByMeTime,viewedByMeTime)","pageSize":200,"corpora":"allDrives","includeItemsFromAllDrives":true,"supportsAllDrives":true}'
+     ```
+
+     Classify each file once, deduplicated by `id`, from both calls, taking the first class that fits:
+     - **Skip** folders and shortcuts (`application/vnd.google-apps.folder`, `application/vnd.google-apps.shortcut`): they are containers, not work.
+     - **Meeting artefact**: Gemini meeting notes (title ends "Notes by Gemini") and Meet recordings created in the window, whatever their other timestamps. Older ones fall through to the classes below. Drive records Gemini's write under the owner's name within about a minute of creation, so `modifiedByMeTime` does not show the user wrote them. List every one as a meeting artefact (evidence the meeting happened), never as the user's writing: one line per meeting, merging copies with the same title, since one meeting can leave more than one notes file.
+     - **Created**: `ownedByMe` is true and `createdTime` falls in the window. If `modifiedByMeTime` is present at all (the user has edited it, even after the window) it is the user's new document; if it is absent, list it as created in their Drive, not as their writing.
+     - **Edited**: `modifiedByMeTime` falls in the window. Shared-drive files have no owner, so a file the user created in a shared drive lands here, through its edit time.
+     - **Viewed**: from the second call, the rest. List as viewed, never as authored.
+     - **Drop** anything else from the first call. A file someone else created, which the user can edit but did not, appears there only because of `"me" in writers`; it is not the user's activity.
+
+     Coverage notes go on the file's `**Sources checked**` line next to Drive, not under `## Gaps` (Drive answered; these are limits of what it keeps): for a past date, "edits and views repeated after this date are not visible", because `modifiedByMeTime` and `viewedByMeTime` hold only the user's latest edit and view; and "partial", when a response has `incompleteSearch: true`. Neither changes the status. The first call has no upper bound on `modifiedTime`, because a file the user edited in the window may have been edited since by someone else, so it returns more files for older dates. So the stop-and-flag rule applies to the files kept after classification (flag at 500 or more), and the first call stops paging at 10 pages, with Drive noted as partial. If a `gws` call fails mid-run, discard that day's `gws` results and collect the day through the MCP, noting the switch next to Drive on the `**Sources checked**` line; if the MCP is unavailable too, keep what `gws` returned and note Drive as partial there. Drive is optional, so neither case changes the status.
+
+   - **Google Drive MCP** (when `gws` is unavailable). **The MCP's query language only supports `title`, `fullText`, `mimeType`, `modifiedTime`, `viewedByMeTime` as query terms.** `owners` is **not** a supported field — neither `'email' in owners` nor `'me' in owners` works (both return *"Unsupported query field"*). Use a two-pronged approach instead:
 
      1. **Owned + edited by user** — call `mcp__claude_ai_Google_Drive__list_recent_files` with `orderBy: lastModifiedByMe`, paginate on `nextPageToken`, post-filter results in code by the local-day window (`createdTime`/`modifiedTime` falling in `[YYYY-MM-DDT00:00:00Z, NEXT_DAYT00:00:00Z)`). This catches files the user authored or modified.
      2. **Touched (viewed/co-edited) by user** — call `mcp__claude_ai_Google_Drive__search_files` with:
@@ -160,8 +183,9 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
         Paginate on `pageToken`. Use UTC bounds. Single quotes around values; escape inner singles as `\'`.
 
      Deduplicate the union by `id`.
-   - For each result: capture title, MIME type, action (created vs. modified, inferred from `createdTime` vs. `modifiedTime`), and the file URL.
-   - **Note on authorship inference**: the search response doesn't reliably name the writer for non-owned files. For items only surfaced via query (2), the user *touched* the file but may not have edited it. Flag uncertain items in `## Gaps` (e.g., *"Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed"*) rather than asserting they edited.
+
+   - For each result: capture title, MIME type, action, and the file URL. The action comes from the classification above on the `gws` route; on the MCP route it is inferred from `createdTime` vs. `modifiedTime`.
+   - **Note on authorship inference (MCP route)**: the search response doesn't reliably name the writer for non-owned files. For items only surfaced via query (2), the user *touched* the file but may not have edited it. Flag uncertain items in `## Gaps` (e.g., *"Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed"*) rather than asserting they edited.
 
    **Oversized responses (50KB+):** Write a targeted extraction script on the fly based on the actual response structure. Don't use pre-baked scripts — MCP schemas change.
 
@@ -185,13 +209,13 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 
    **Re-run on the same date**: overwrite the file. Add a header line `**Re-collection**: previous run superseded YYYY-MM-DD HH:MM:SS` (UTC) below the title so the user can see this is a re-collection, not a fresh first run.
 
-   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. DMs are universally inaccessible via MCP — the user is asked about them at the end (step 9), they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive MCP not available`, `Confluence: timed out on page 2 — partial coverage`, `Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed`. Most files should have an empty Gaps section.
+   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. DMs are universally inaccessible via MCP — the user is asked about them at the end (step 9), they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive: neither gws nor the Drive MCP available`, `Confluence: timed out on page 2 — partial coverage`, `Drive items {ids} surfaced via viewedByMeTime — authorship not confirmed`. Most files should have an empty Gaps section.
 
    ```markdown
    # My Activity: YYYY-MM-DD
 
    ## Status: SUCCESS
-   **Sources checked**: Slack, Jira, Confluence, GitHub (gh CLI / N/A), Google Drive (MCP / N/A)
+   **Sources checked**: Slack, Jira, Confluence, GitHub (gh CLI / N/A), Google Drive (gws / MCP / N/A)
 
    ## Summary
    [1-2 sentences: what was the focus today. If a quiet day or PTO, say so.]
@@ -219,6 +243,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    Items found: [count]
    Sources: Slack ([count]), Jira ([count]), Confluence ([count]), GitHub ([count or N/A]), Drive ([count or N/A])
    Gaps: [list any inaccessible sources]
+   Drive setup: [only when Drive is a gap because neither gws nor the Drive MCP is set up: how to set up either, as in pre-flight]
    File: <workspace>/collected/collect-my-activity/YYYY-MM-DD-activity.md
 
    Anything missing? Notable DMs, meetings, or whiteboard sessions to add?
