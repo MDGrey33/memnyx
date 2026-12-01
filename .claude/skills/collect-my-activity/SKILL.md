@@ -57,10 +57,10 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
      4. `mcp__claude_ai_Google_Drive__list_recent_files` → `owners[0].emailAddress` (last automated fallback; only works if the user owns at least one file).
      5. Ask the user.
    - **GitHub username** — `gh` supports multiple authenticated accounts. The skill targets the cached business handle without modifying the active session (see step 4 GitHub section for the shared script). Resolve as follows:
-     - If cached in `## Profile`, use it. Verify it's still authenticated via `gh auth status` (parse for `Logged in to github.com account <handle>`). If the cached handle isn't in `gh auth status`, **fail loud** (FAILED) with re-auth instructions: `gh auth login --hostname github.com`.
+     - If cached in `## Profile`, use it. Verify it's still authenticated via `gh auth status` (parse for `Logged in to github.com account <handle>`). If the cached handle isn't in `gh auth status`, record a GitHub gap with the re-auth instructions, `gh auth login --hostname github.com`, and continue: GitHub is optional, so this does not change the status.
      - If not cached, parse `gh auth status` for `Logged in to github.com account <handle>` lines:
        - **One account** → resolve via `gh api user --jq .login`, write back to `## Profile`.
-       - **Multiple accounts** → **fail loud** (FAILED): *"Multiple `gh` accounts detected. Set `GitHub username` manually in `<workspace>/me/identity.md` `## Profile` before re-running. Agents cannot disambiguate which is the business account."*
+       - **Multiple accounts** → record a GitHub gap and continue, with the reason in `## Gaps` and the final report: *"Multiple `gh` accounts detected. Set `GitHub username` manually in `<workspace>/me/identity.md` `## Profile` before re-running. Agents cannot disambiguate which is the business account."*
 
    **Write-back rule**: when MCP resolves a field that is missing from `identity.md`'s `## Profile` section, append it there. **Fill missing only — never overwrite an existing value.** A stale MCP handle could otherwise clobber the user's curated identity. If a resolved value differs from what's already there, log a `WARNING`, skip the write, and surface the discrepancy at the end of the run.
 
@@ -87,7 +87,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - **Jira / Confluence** — pass `{date}` and `{next_day}` as `YYYY-MM-DD` strings with the half-open `>=` / `<` boundary (see Jira section). **Caveat**: Jira and Confluence evaluate JQL/CQL date literals in the *user's profile timezone*, not UTC — if the Jira profile TZ differs from the user's local TZ, results drift by hours. Recommend aligning the Jira profile TZ to the user's local TZ.
    - **Drive** — `viewedByMeTime` and `modifiedTime` are RFC 3339 UTC; use `utc_start` / `utc_end`.
 
-   **Multi-day ranges**: Loop internally over dates, executing steps 4–7 once per date. Produce one output file per date. One day's MCP responses fit in a single context window; multiple days may not.
+   **Multi-day ranges**: Loop internally over dates, executing steps 4–8 once per date. Produce one output file per date. One day's MCP responses fit in a single context window; multiple days may not.
 
    **Status semantics** — apply consistently across the file's `Status:` header, the `/log` call, and any returned summary string:
 
@@ -109,9 +109,9 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    | GitHub (`gh`) | `--limit 100` per query is effectively always enough for a single day; warn-if-hit rather than paginate further |
    | Drive | `pageToken` — loop until no next page (the `gws` edits call and the MCP route stop earlier; see Drive below) |
 
-   **Stop-and-flag rule**: this skill always operates at single-day, single-user granularity (multi-day args loop one day at a time). At that scope, if pagination hits 5+ pages on any single source — stop and flag. 500 events from one source on one day for one person is anomalous — almost always a wrong date boundary or a missing identity filter. Don't carry the assumption beyond this scope. Drive's `gws` route has its own limits, set in its section below.
+   **Stop-and-flag rule**: this skill always operates at single-day, single-user granularity (multi-day args loop one day at a time). At that scope, if any single source returns 500 or more items for the day — stop and flag. Count items, not pages: page sizes differ (Slack search returns 20 per page, so 500 messages is 25 pages). 500 events from one source on one day for one person is anomalous — almost always a wrong date boundary or a missing identity filter. Don't carry the assumption beyond this scope. Both Drive routes have their own limits, set in the Drive section below.
 
-   **On partial failure**: see Status semantics in step 3 — set Status=PARTIAL, /log status=WARNING, list the failed source under `## Gaps` with its error reason, capture what's available, do not abort.
+   **On partial failure** of a required source (Slack, Jira, Confluence): see Status semantics in step 3 — set Status=PARTIAL, /log status=WARNING, list the failed source under `## Gaps` with its error reason, capture what's available, do not abort. An optional source (GitHub, Drive) that fails mid-run goes under `## Gaps` too, but never changes the status.
 
    **Slack:**
    - Search for messages from the user in the date range using their Slack user ID
@@ -120,7 +120,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - Check threads where the user participated — decisions, guidance, approvals
    - Fold low-signal items (reactions, acks) into the related activity they refer to
    - Paginate using the `cursor` parameter when results hit the page limit
-   - DMs are not accessible via MCP — ask the user about notable DMs at the end
+   - `slack_search_public_and_private` covers direct and group messages (`im`, `mpim`) by default, so DMs are collected with everything else; treat them with the same care as private channels
 
    **Jira:**
    - Search for issues touched by the user in the date range using JQL (`searchJiraIssuesUsingJql`). Two queries (no comment-specific query — `issueFunction in commented(...)` is not portable across Jira instances; assignee/reporter/creator/updated paths cover the common cases).
@@ -136,9 +136,9 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 
    **GitHub:**
    - **Run the shared script; never `gh auth switch`, never write your own GitHub script.** Run `bash .claude/skills/_shared/scripts/gh-activity.sh <token-handle> <subject> <start> <end>` from the workspace root (the shell starts there; do not `cd`), with the cached business handle as `<token-handle>`, `@me` as `<subject>`, and the day's window as full ISO timestamps with the user's TZ offset. The script reads that handle's token inside its own process, so the token never reaches tool output and the active gh account is untouched. Sub-agents cannot answer permission prompts, and Claude Code refuses a top-level `$(...)` even under an allow rule; the allow list permits this one script by its path relative to the workspace root, so do not wrap, rename or copy it. A workspace whose `settings.json` predates the script lacks that rule, and sync does not update `settings.json`; add `Bash(bash .claude/skills/_shared/scripts/gh-activity.sh *)` by hand, or sub-agents get no GitHub data. Send the command bare: nothing before it (no `cd`, no env vars) and nothing after it (no `> file`, `2>&1`, `|`, `;`, `&&`, `$?`). Any addition stops the allow rule matching and the call is refused. Read the output and exit code from the tool result; save the output with the file tools if you need it. If the call is refused or fails, GitHub is not collected or only partly collected (see the exit codes below): say so in `## Gaps`, and never list GitHub items found some other way (a PR link in Slack) as GitHub collection.
-   - **Pre-flight (read-only)**: `gh auth status` to confirm the cached handle is logged in. If not, fail with a `## Gaps` note suggesting `gh auth login --hostname github.com`. Never `gh auth switch`.
+   - **Pre-flight (read-only)**: `gh auth status` to confirm the cached handle is logged in. If not, record a GitHub gap suggesting `gh auth login --hostname github.com`. Never `gh auth switch`.
    - **Date range syntax** — pass full ISO timestamps with the user's TZ offset, not bare `YYYY-MM-DD` (the script rejects bare dates). Bare dates are interpreted as UTC, so non-UTC user TZs slip by the offset (Asia/Dubai `--created "2026-04-30..2026-04-30"` covers local 04-30 04:00 → 05-01 04:00, missing/misattributing PRs at day boundaries).
-   - **What it runs**: four `gh search` queries with `--limit 100` — PRs authored (`--created`), PRs reviewed (`--updated`), issues authored (`--created`), issues commented on (`--updated`). Output is four sections, each a `== <name>` line followed by a JSON array: `prs_authored`, `prs_reviewed`, `issues_authored`, `issues_commented`. Reviewed PRs and commented issues carry `updatedAt`, the last activity on the item, which is not necessarily the time of the person's own review or comment; use it to order items, not as their action time. A section holding 100 items hit the limit and may be truncated (`gh search` has no `has_more` flag); note it in `## Gaps`.
+   - **What it runs**: four `gh search` queries with `--limit 100` — PRs authored (`--created`), PRs reviewed (`--updated`), issues authored (`--created`), issues commented on (`--updated`). Output is four sections, each a `== <name>` line followed by a JSON array: `prs_authored`, `prs_reviewed`, `issues_authored`, `issues_commented`. Reviewed PRs and commented issues carry `updatedAt`, the last activity on the item, which is not necessarily the time of the person's own review or comment; use it to order items, not as their action time. A section holding 100 items hit the limit and may be truncated (`gh search` has no `has_more` flag); note "<section> may be truncated at 100" next to GitHub on the `**Sources checked**` line, since GitHub answered.
 
    - **Range syntax `A..B` is inclusive on both ends** — different from Jira's half-open convention above. Using `next_day T00:00:00` as the upper bound therefore includes events at exactly midnight local; this is a 1-second overlap with the next day's window, acceptable for daily granularity.
    - Because the script searches with the cached handle's token, `@me` resolves to the business user regardless of the *active* gh handle.
@@ -176,18 +176,18 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 
    - **Google Drive MCP** (when `gws` is unavailable). **The MCP's query language only supports `title`, `fullText`, `mimeType`, `modifiedTime`, `viewedByMeTime` as query terms.** `owners` is **not** a supported field — neither `'email' in owners` nor `'me' in owners` works (both return *"Unsupported query field"*). Use a two-pronged approach instead:
 
-     1. **Owned + edited by user** — call `mcp__claude_ai_Google_Drive__list_recent_files` with `orderBy: lastModifiedByMe`, paginate on `nextPageToken`, post-filter results in code by the local-day window (`createdTime`/`modifiedTime` falling in `[YYYY-MM-DDT00:00:00Z, NEXT_DAYT00:00:00Z)`). This catches files the user authored or modified.
+     1. **Owned + edited by user** — call `mcp__claude_ai_Google_Drive__list_recent_files` with `orderBy: lastModifiedByMe` (the user's own last edit, newest first), paginate on `nextPageToken`, and post-filter by the local-day window `[UTC_START, UTC_END)`. Filter on `modifiedByMeTime` when the response carries it; otherwise on `createdTime`/`modifiedTime`, which is anyone's last edit, so note "MCP route: edit times are the file's, not the user's" next to Drive on the `**Sources checked**` line. Stop paging at the first file whose user edit time (`modifiedByMeTime` when present, else `modifiedTime`) is before `UTC_START`: the list is ordered by the user's own last edit, the user's edit cannot be later than the file's last edit, so every later file was edited by the user earlier still. That holds only for files the user has edited; never stop on a file without `modifiedByMeTime` when the response carries the field for others, and stop at 10 pages with Drive noted as partial. The 500-item flag applies to files kept, not to raw pages.
      2. **Touched (viewed/co-edited) by user** — call `mcp__claude_ai_Google_Drive__search_files` with:
 
         ```
-        query: "viewedByMeTime >= 'YYYY-MM-DDT00:00:00Z'
-                and viewedByMeTime < 'NEXT_DAYT00:00:00Z'"
+        query: "viewedByMeTime >= 'UTC_START'
+                and viewedByMeTime < 'UTC_END'"
         pageSize: 100
         ```
 
-        Paginate on `pageToken`. Use UTC bounds. Single quotes around values; escape inner singles as `\'`.
+        Paginate on `pageToken`. Single quotes around values; escape inner singles as `\'`.
 
-     Deduplicate the union by `id`.
+     Deduplicate the union by `id`, then apply the `gws` route's Skip and Meeting artefact rules before anything else: the MCP also returns the user's own Gemini notes, which Drive records as edited by the owner, and they are never the user's writing.
 
    - For each result: capture title, MIME type, action, and the file URL. The action comes from the classification above on the `gws` route; on the MCP route it is inferred from `createdTime` vs. `modifiedTime`.
    - **Note on authorship inference (MCP route)**: the search response doesn't reliably name the writer for non-owned files. For items only surfaced via query (2), the user *touched* the file but may not have edited it. Note uncertain items next to Drive on the `**Sources checked**` line (e.g., *"items surfaced via viewedByMeTime: authorship not confirmed"*) rather than asserting they edited.
@@ -214,7 +214,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 
    **Re-run on the same date**: overwrite the file. Add a header line `**Re-collection**: previous run superseded YYYY-MM-DD HH:MM:SS` (UTC) below the title so the user can see this is a re-collection, not a fresh first run.
 
-   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. DMs are universally inaccessible via MCP — the user is asked about them at the end (step 9), they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive: neither gws nor the Drive MCP available`, `Confluence: timed out on page 2 — partial coverage`. Most files should have an empty Gaps section.
+   **Gaps discipline**: `## Gaps` lists *inaccessible* sources only — sources that failed at runtime or were unavailable. A source returning **zero results** is **not** a gap; it's a successful query reflected in the absence of items under `## Activity`. Meetings, calls and in-person conversations are invisible to every source; the user is asked about them at the end (step 9), and they are **not** listed in `## Gaps`. Typical valid Gap entries: `gh CLI not available`, `Google Drive: neither gws nor the Drive MCP available`, `Confluence: timed out on page 2 — partial coverage`. Most files should have an empty Gaps section.
 
    ```markdown
    # My Activity: YYYY-MM-DD
@@ -237,7 +237,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    - ...
 
    ## Gaps
-   [Only pair-specific runtime issues. Empty if no source was inaccessible.]
+   [Only sources that were unavailable or failed at runtime. Empty if every source answered.]
    ```
 
 9. **Report to user**:
@@ -251,7 +251,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
    Drive setup: [only when Drive is a gap because neither gws nor the Drive MCP is set up: how to set up either, as in pre-flight]
    File: <workspace>/collected/collect-my-activity/YYYY-MM-DD-activity.md
 
-   Anything missing? Notable DMs, meetings, or whiteboard sessions to add?
+   Anything missing? Meetings, calls, or whiteboard sessions to add?
    ```
 
 ## Important Rules
@@ -261,7 +261,7 @@ Advisory: this section does not switch the session model. See `.claude/skills/_s
 - **Frame by impact, not action.** Not "commented on PLAT-301" but "Provided architectural direction on audit log strategy for Node.js upgrade (PLAT-301)".
 - **Don't fabricate activity.** If a day is quiet, say so — that's useful signal.
 - **Never infer technical system names from shared vocabulary.** Use the exact service or system name from the source. If a source names an endpoint or service explicitly (e.g., `zeebe-cluster-gateway-zeebe-0`), use that name — do not substitute a related system (e.g., "Kafka") because they share vocabulary ("broker", "partition", "leader"). If the system name genuinely cannot be read from the source, write "system unclear" rather than guessing.
-- **Ask about gaps.** Always ask about DMs, meetings, and offline conversations at the end — these are invisible to MCP tools but often the most impactful work.
+- **Ask about gaps.** Always ask about meetings, calls, and offline conversations at the end — these are invisible to MCP tools but often the most impactful work.
 - **Respect date boundaries.** Only include activity that occurred within the requested date range. Don't pull in stale tickets just because they exist.
 - **Always write the output file** — even on failure. The Status field (SUCCESS/PARTIAL/FAILED) lets calling agents check the result programmatically.
 - **Identity write-back is fill-missing-only.** Never overwrite an existing value in `identity.md` from MCP — log a `WARNING` and surface the discrepancy instead.
