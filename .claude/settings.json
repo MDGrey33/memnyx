@@ -4,8 +4,6 @@
       "WebSearch",
       "WebFetch",
       "Bash(bash .claude/skills/_shared/scripts/gh-activity.sh *)",
-      "Bash(gws drive about get *)",
-      "Bash(gws drive files list *)",
       "Bash(gh search prs:*)",
       "Bash(gh search issues:*)",
       "Bash(gh auth status:*)",
