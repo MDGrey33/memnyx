@@ -140,7 +140,12 @@ or use Path A2 on lenient forms with small files.
 ## 5. Logins / credentials
 
 Public application forms (Personio, Lever, most ATS) need **no login**. When a site does, the user
-logs in (phone codes and captchas are theirs); never log in for them. Session tools:
+logs in (phone codes and captchas are theirs); never log in for them. Exception: when the user has
+given the `content-campaign` skill access to their campaign accounts, it may complete those connections,
+including an available login notice or challenge, as described in that skill. Ask
+the user for a factor only when it cannot be completed with the authorised access. The exception includes
+submitting a login or connection consent within that granted access; it does not waive the separate approval
+rules for posts, replies or other actions. Session tools:
 ```
 B cookies set --name <n> --value <v> --domain <d> --url <url>
 B state save "$HOME/.credentials/cmux-<site>.json"   # session cookies ARE credentials: chmod 600, delete when the task ends
@@ -155,7 +160,8 @@ inline them in scripts or logs.
 
 **Stop before anything irreversible.** Before Submit, Publish, Pay or Delete, show the user the filled
 values and attachments (a screenshot is enough) and wait for their go — unless the task explicitly
-authorised unattended submission. Never submit on a guess.
+authorised unattended submission, or the narrow content-campaign login exception in §5 applies. Never submit
+on a guess.
 
 ```
 B click <submit-ref>            # or `find`, or eval-click by button text

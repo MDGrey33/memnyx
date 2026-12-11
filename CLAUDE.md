@@ -77,6 +77,7 @@ Run `/setup-workspace init --workspace <path>` to initialise a workspace (see RE
 | `/prepare-for-audio` | Shared TTS-ready text cleaner — strips markdown so a TTS engine never speaks "asterisk asterisk", and in voice mode drops emoji too. Used by `/say-it` and any voice-output channel. |
 | `/humanise` | Rewrite text so it reads like a person wrote it, not an LLM — strip AI "tells" (em-dash overuse, rule-of-three, corporate diction, reflexive hedging) while preserving meaning. Register-aware. |
 | `/linkedin-pitch-deflector` | Sweep unread LinkedIn DMs — deflect cold sales pitches, socially probe ambiguous openers, hand genuine threads back to you. Drives logged-in Chrome via the chrome-control MCP. |
+| `/content-campaign` | Research places to promote content, stage posts under community rules, and monitor replies and removals with recurring checks. |
 | `/sanitizer` | Scrub a file/dir/glob for secrets, PII, private context, and tone risks before publishing. Auto-invoked by `/contribute` and `/pull-contributions`. Has a `--check` mode for pre-commit/CI gates. |
 | `/finance-controller` | Audit CLAUDE.md, skills, MCPs for cost and context efficiency. Produces a prioritized report; delegates execution to `skills-manager` or asks for approval. Use weekly or when sessions feel slow. |
 | `/claude-expert` | Reference for Claude Code surfaces — skills vs hooks vs subagents vs MCPs vs memory vs settings. Use when asked "where should this live" or "how does Claude Code X work". Routes to the doer skill; never edits itself. |
