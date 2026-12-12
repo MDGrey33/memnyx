@@ -417,7 +417,9 @@ def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
         ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
         input="not json", capture_output=True, text=True, env=dict(BASE_ENV),
     )
-    assert proc.returncode == 0
+    # The log says why, and so does a notice the user sees: exit 1 with a stderr line.
+    assert proc.returncode == 1
+    assert "the summary was not saved: the hook input could not be read as JSON" in proc.stderr
     logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
     assert len(logs) == 1 and "could not be read as JSON" in logs[0].read_text()
 
@@ -438,7 +440,8 @@ def test_hook_without_jq_says_the_summary_was_not_saved(tmp_path):
         input=json.dumps({"trigger": "auto", "compact_summary": "kept"}),
         capture_output=True, text=True, env={"PATH": str(bin_dir)},
     )
-    assert proc.returncode == 0
+    assert proc.returncode == 1
+    assert "the summary was not saved: jq is not installed" in proc.stderr
     logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
     assert len(logs) == 1 and "jq is not installed" in logs[0].read_text()
 

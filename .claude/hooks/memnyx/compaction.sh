@@ -119,6 +119,9 @@ post)
         echo "compaction.sh: the summary was not saved: cannot create a log file in $dir" >&2
         exit 1
     fi
+    # Why the summary is missing from the log, if it is. Set inside the braces
+    # below, which run in this shell, so it is still set after the write.
+    lost=""
     if ! {
         echo "# Compaction $(date +%Y-%m-%dT%H:%M:%S%z)"
         echo
@@ -128,14 +131,19 @@ post)
         echo
         echo "## The summary as produced"
         echo
-        if command -v jq >/dev/null 2>&1; then
-            printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null \
-                || echo "(the hook input could not be read as JSON, so the summary was not saved)"
-        else
-            echo "(jq is not installed, so the summary was not saved. Install jq to keep it.)"
+        if ! command -v jq >/dev/null 2>&1; then
+            lost="jq is not installed (install jq to keep it)"
+        elif ! printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null; then
+            lost="the hook input could not be read as JSON"
         fi
+        [ -z "$lost" ] || echo "(The summary was not saved: $lost.)"
     } >"$f"; then
         echo "compaction.sh: the summary was not saved: writing $f failed" >&2
+        exit 1
+    fi
+    # The log says why, but nobody reads it unprompted: tell the user too.
+    if [ -n "$lost" ]; then
+        echo "compaction.sh: the summary was not saved: $lost. The log $f says so." >&2
         exit 1
     fi
     ;;
