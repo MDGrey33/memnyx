@@ -424,6 +424,47 @@ def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
     assert len(logs) == 1 and "could not be read as JSON" in logs[0].read_text()
 
 
+@pytest.mark.parametrize("payload,reason", [
+    ("", "the hook input was not one JSON object"),
+    ("[1]", "the hook input was not one JSON object"),
+    ('"s"', "the hook input was not one JSON object"),
+    ('{"compact_summary":"a"}{"compact_summary":"b"}', "the hook input was not one JSON object"),
+    ('{"compact_summary":"a"} junk', "the hook input could not be read as JSON"),
+    ("{}", "the hook input held no summary"),
+    ('{"compact_summary":null}', "the hook input held no summary"),
+    ('{"compact_summary":""}', "the hook input held no summary"),
+    ('{"compact_summary":false}', "the hook input held no summary"),
+])
+def test_every_lost_summary_is_reported(tmp_path, payload, reason):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=payload, capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    assert proc.returncode == 1
+    assert f"the summary was not saved: {reason}." in proc.stderr
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1
+    section = logs[0].read_text().split("## The summary as produced")[1].strip()
+    # The log holds the reason and nothing the input might have half-delivered.
+    assert section == f"(The summary was not saved: {reason}.)"
+
+
+def test_a_saved_summary_exits_0_and_says_nothing(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "session_id": "S", "compact_summary": "line 1\nline 2"}),
+        capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    assert proc.returncode == 0 and proc.stderr == ""
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    section = logs[0].read_text().split("## The summary as produced")[1].strip()
+    assert section == "line 1\nline 2"
+
+
 def test_hook_without_jq_says_the_summary_was_not_saved(tmp_path):
     ws = make_ws(tmp_path)
     deploy_scripts(ws)

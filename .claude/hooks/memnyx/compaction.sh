@@ -133,8 +133,22 @@ post)
         echo
         if ! command -v jq >/dev/null 2>&1; then
             lost="jq is not installed (install jq to keep it)"
-        elif ! printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null; then
-            lost="the hook input could not be read as JSON"
+        else
+            # Classify the whole input (-s) before saving anything: jq can print
+            # part of its output and then fail, and its exit code alone cannot
+            # tell "saved" from "no summary". If jq fails, kind is empty: not JSON.
+            kind=$(printf '%s' "$input" | jq -rs '
+                if length != 1 or (.[0] | type) != "object" then "shape"
+                elif (.[0].compact_summary | type) == "string"
+                    and (.[0].compact_summary | length) > 0 then "ok"
+                else "none" end' 2>/dev/null)
+            case "$kind" in
+            ok) printf '%s' "$input" | jq -r '.compact_summary' 2>/dev/null \
+                    || lost="writing the summary to the log failed" ;;
+            none) lost="the hook input held no summary" ;;
+            shape) lost="the hook input was not one JSON object" ;;
+            *) lost="the hook input could not be read as JSON" ;;
+            esac
         fi
         [ -z "$lost" ] || echo "(The summary was not saved: $lost.)"
     } >"$f"; then
