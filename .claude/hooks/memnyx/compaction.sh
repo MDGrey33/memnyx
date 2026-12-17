@@ -11,7 +11,9 @@
 #
 # COMPACTION_LOG_DIR overrides where `post` writes, and COMPACTION_WORKSPACE
 # which workspace is scanned for markers (both used by the tests).
-# Never blocks compaction: every path exits 0.
+# Never blocks compaction: pre and resume always exit 0. post exits 1 only when
+# the summary could not be saved; Claude Code shows that as a non-blocking notice
+# with the stderr line (it never shows stderr on exit 0), and PostCompact cannot block.
 
 # The workspace: the nearest folder above this script holding .claude/.workspace.
 ws=$(cd -- "$(dirname -- "$0")" && pwd -P)
@@ -99,8 +101,28 @@ post)
     dir=${COMPACTION_LOG_DIR:-$ws/artifacts/compaction-safeguard/log}
     mkdir -p "$dir"
     t=$(field .trigger); case "$t" in manual | auto) ;; *) t=unknown ;; esac
-    f="$dir/$(date +%Y-%m-%d-%H%M%S)-$t.md"
-    {
+    # One file per save, so two saves in the same second never overwrite each
+    # other: the name carries the session (only in the shape Claude Code gives
+    # it, since it becomes part of a path), and the file is created with
+    # noclobber, numbered 01, 02, ... (one session saving twice in a second, with the
+    # same trigger, gets 01 then 02).
+    s=$(field .session_id); [[ $s =~ ^[A-Za-z0-9-]{1,64}$ ]] || s=unknown
+    s=${s:0:8}; while [ "${s%-}" != "$s" ]; do s=${s%-}; done; [ -n "$s" ] || s=unknown
+    stamp="$(date +%Y-%m-%d-%H%M%S)-$s"
+    f="" n=1
+    while [ "$n" -le 99 ]; do
+        c=$(printf '%s/%s-%02d-%s.md' "$dir" "$stamp" "$n" "$t")
+        if (set -C; : >"$c") 2>/dev/null; then f=$c; break; fi
+        n=$((n + 1))
+    done
+    if [ -z "$f" ]; then
+        echo "compaction.sh: the summary was not saved: cannot create a log file in $dir" >&2
+        exit 1
+    fi
+    # Why the summary is missing from the log, if it is. Set inside the braces
+    # below, which run in this shell, so it is still set after the write.
+    lost=""
+    if ! {
         echo "# Compaction $(date +%Y-%m-%dT%H:%M:%S%z)"
         echo
         echo "- trigger: $(field .trigger)"
@@ -109,8 +131,35 @@ post)
         echo
         echo "## The summary as produced"
         echo
-        printf '%s' "$input" | jq -r '.compact_summary // "(no summary in the hook input)"' 2>/dev/null
-    } >"$f"
+        if ! command -v jq >/dev/null 2>&1; then
+            lost="jq is not installed (install jq to keep it)"
+        else
+            # Classify the whole input (-s) before saving anything: jq can print
+            # part of its output and then fail, and its exit code alone cannot
+            # tell "saved" from "no summary". If jq fails, kind is empty: not JSON.
+            kind=$(printf '%s' "$input" | jq -rs '
+                if length != 1 or (.[0] | type) != "object" then "shape"
+                elif (.[0].compact_summary | type) == "string"
+                    and (.[0].compact_summary | length) > 0 then "ok"
+                else "none" end' 2>/dev/null)
+            case "$kind" in
+            ok) printf '%s' "$input" | jq -r '.compact_summary' 2>/dev/null \
+                    || lost="writing the summary to the log failed" ;;
+            none) lost="the hook input held no summary" ;;
+            shape) lost="the hook input was not one JSON object" ;;
+            *) lost="the hook input could not be read as JSON" ;;
+            esac
+        fi
+        [ -z "$lost" ] || echo "(The summary was not saved: $lost.)"
+    } >"$f"; then
+        echo "compaction.sh: the summary was not saved: writing $f failed" >&2
+        exit 1
+    fi
+    # The log says why, but nobody reads it unprompted: tell the user too.
+    if [ -n "$lost" ]; then
+        echo "compaction.sh: the summary was not saved: $lost. The log $f says so." >&2
+        exit 1
+    fi
     ;;
 resume)
     cat <<'TXT'

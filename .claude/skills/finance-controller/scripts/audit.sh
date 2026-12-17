@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # finance-controller audit — deterministic scan of Claude Code setup.
-# No LLM calls. Pure bash + awk + jq. Emits JSON to stdout.
+# No LLM calls. Pure bash + awk + jq. Writes JSON to $OUT_DIR/finance-controller-audit.json.
 set -euo pipefail
 
 SKILLS_DIR="${HOME}/.claude/skills"
 CLAUDE_MD="${CLAUDE_MD:-./CLAUDE.md}"
-OUT_DIR="${OUT_DIR:-.claude/contributions}"
+# Skill output belongs under artifacts/<skill-slug>/, never in contributions/ --
+# that directory is the /contribute -> /pull-contributions staging queue.
+OUT_DIR="${OUT_DIR:-artifacts/finance-controller}"
 mkdir -p "$OUT_DIR"
 
 # Rough tokens-per-char: 1 token ≈ 4 chars (English, conservative).

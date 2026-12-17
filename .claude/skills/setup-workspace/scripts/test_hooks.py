@@ -360,6 +360,133 @@ def test_hook_logs_under_workspace_artifacts(tmp_path):
     assert len(logs) == 1 and "kept" in logs[0].read_text()
 
 
+def test_saves_in_the_same_second_each_keep_their_summary(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    # A fake `date` pins every save to the same second.
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "date").write_text("#!/bin/sh\necho 2030-01-01-000000\n")
+    (shim / "date").chmod(0o755)
+    env = {"PATH": f"{shim}:{BASE_ENV['PATH']}"}
+    saves = [("SESSION-A", "first"), ("SESSION-B", "second"), ("SESSION-A", "third"),
+             ("../../escape", "fourth")]
+    for sid, summary in saves:
+        proc = subprocess.run(
+            ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+            input=json.dumps({"trigger": "auto", "session_id": sid, "compact_summary": summary}),
+            capture_output=True, text=True, env=env,
+        )
+        assert proc.returncode == 0
+    # Each save has its own file. The name carries the session id's first 8 characters
+    # (a trailing hyphen trimmed), and its number follows save order. An id that is not
+    # in Claude Code's shape, like this path, becomes "unknown".
+    log = ws / "artifacts/compaction-safeguard/log"
+    # Nothing was written outside the log folder.
+    assert [p.parent for p in tmp_path.rglob("*.md") if p.parent != log
+            and not p.is_relative_to(ws / ".claude")] == []
+    got = {p.name: p.read_text().split("## The summary as produced")[1].strip()
+           for p in log.iterdir()}
+    assert got == {
+        "2030-01-01-000000-SESSION-01-auto.md": "first",
+        "2030-01-01-000000-SESSION-02-auto.md": "second",
+        "2030-01-01-000000-SESSION-03-auto.md": "third",
+        "2030-01-01-000000-unknown-01-auto.md": "fourth",
+    }
+
+
+def test_hook_says_so_when_the_log_cannot_be_written(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("")
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "session_id": "S", "compact_summary": "kept"}),
+        capture_output=True, text=True, env={**BASE_ENV, "COMPACTION_LOG_DIR": str(blocker)},
+    )
+    # Exit 1, not 0: Claude Code shows stderr only for a non-zero exit (PostCompact cannot block).
+    assert proc.returncode == 1
+    assert "the summary was not saved: cannot create a log file in" in proc.stderr
+
+
+def test_unreadable_hook_input_says_the_summary_was_not_saved(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input="not json", capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    # The log says why, and so does a notice the user sees: exit 1 with a stderr line.
+    assert proc.returncode == 1
+    assert "the summary was not saved: the hook input could not be read as JSON" in proc.stderr
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1 and "could not be read as JSON" in logs[0].read_text()
+
+
+@pytest.mark.parametrize("payload,reason", [
+    ("", "the hook input was not one JSON object"),
+    ("[1]", "the hook input was not one JSON object"),
+    ('"s"', "the hook input was not one JSON object"),
+    ('{"compact_summary":"a"}{"compact_summary":"b"}', "the hook input was not one JSON object"),
+    ('{"compact_summary":"a"} junk', "the hook input could not be read as JSON"),
+    ("{}", "the hook input held no summary"),
+    ('{"compact_summary":null}', "the hook input held no summary"),
+    ('{"compact_summary":""}', "the hook input held no summary"),
+    ('{"compact_summary":false}', "the hook input held no summary"),
+])
+def test_every_lost_summary_is_reported(tmp_path, payload, reason):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=payload, capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    assert proc.returncode == 1
+    assert f"the summary was not saved: {reason}." in proc.stderr
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1
+    section = logs[0].read_text().split("## The summary as produced")[1].strip()
+    # The log holds the reason and nothing the input might have half-delivered.
+    assert section == f"(The summary was not saved: {reason}.)"
+
+
+def test_a_saved_summary_exits_0_and_says_nothing(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    proc = subprocess.run(
+        ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "session_id": "S", "compact_summary": "line 1\nline 2"}),
+        capture_output=True, text=True, env=dict(BASE_ENV),
+    )
+    assert proc.returncode == 0 and proc.stderr == ""
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    section = logs[0].read_text().split("## The summary as produced")[1].strip()
+    assert section == "line 1\nline 2"
+
+
+def test_hook_without_jq_says_the_summary_was_not_saved(tmp_path):
+    ws = make_ws(tmp_path)
+    deploy_scripts(ws)
+    bin_dir = tmp_path / "bin-without-jq"
+    bin_dir.mkdir()
+    # lexists, not exists: where /bin is a link to /usr/bin (Ubuntu), each name comes
+    # twice, and a dangling link there makes exists() false on the second pass.
+    for d in ("/bin", "/usr/bin"):
+        for tool in Path(d).iterdir():
+            if tool.name != "jq" and not os.path.lexists(bin_dir / tool.name):
+                (bin_dir / tool.name).symlink_to(tool)
+    proc = subprocess.run(
+        ["/bin/bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), "post"],
+        input=json.dumps({"trigger": "auto", "compact_summary": "kept"}),
+        capture_output=True, text=True, env={"PATH": str(bin_dir)},
+    )
+    assert proc.returncode == 1
+    assert "the summary was not saved: jq is not installed" in proc.stderr
+    logs = list((ws / "artifacts/compaction-safeguard/log").glob("*.md"))
+    assert len(logs) == 1 and "jq is not installed" in logs[0].read_text()
+
+
 @pytest.mark.parametrize("value,shown", [
     ("12", "context 12%"), ("61.9", "context 61%"), ("80", "context 80%"),
     ("1e-05", "context 0%"), ("null", "context –"), ('"abc"', "context –"),
