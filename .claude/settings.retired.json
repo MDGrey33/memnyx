@@ -1,0 +1,31 @@
+{
+  "_comment": "Allow entries Memnyx used to ship in .claude/settings.json and no longer does. /setup-workspace sync reports any it finds in a workspace, with the reason, and never removes them: the user checks nothing of their own relies on an entry, then deletes it by hand. An entry still in settings.json is never reported. Add a group here whenever an entry is removed from settings.json.",
+  "allow": [
+    {
+      "entries": [
+        "Bash(gh auth token --user *:*)"
+      ],
+      "reason": "No Memnyx skill runs this any more; GitHub collection uses .claude/skills/_shared/scripts/gh-activity.sh. It lets any session print a GitHub token without asking you. Keep it only if your own scripts or skills run `gh auth token --user`."
+    },
+    {
+      "entries": [
+        "Bash(GH_TOKEN=$(gh auth token *) gh search *:*)"
+      ],
+      "reason": "This rule never matched: Claude Code refuses a top-level `$(...)` even under a matching allow rule. GitHub collection now runs .claude/skills/_shared/scripts/gh-activity.sh."
+    },
+    {
+      "entries": [
+        "mcp__claude_ai_Atlassian_Rovo__searchJiraIssuesUsingJql",
+        "mcp__claude_ai_Atlassian_Rovo__searchConfluenceUsingCql",
+        "mcp__claude_ai_Atlassian_Rovo__atlassianUserInfo",
+        "mcp__claude_ai_Atlassian_Rovo__getAccessibleAtlassianResources",
+        "mcp__claude_ai_Atlassian_Rovo__getJiraIssue",
+        "mcp__claude_ai_Atlassian_Rovo__getConfluencePage",
+        "mcp__claude_ai_Atlassian_Rovo__getJiraIssueTypeMetaWithFields",
+        "mcp__claude_ai_Atlassian_Rovo__getJiraProjectIssueTypesMetadata",
+        "mcp__claude_ai_Atlassian_Rovo__getVisibleJiraProjects"
+      ],
+      "reason": "Tool names of Atlassian's V1 connector, whose endpoint Atlassian removes on 2027-03-01. The activity collectors now use the Atlassian MCP (V2) connector, `mcp__claude_ai_Atlassian_MCP__*`. Keep these only if you still use the V1 connector for something else."
+    }
+  ]
+}

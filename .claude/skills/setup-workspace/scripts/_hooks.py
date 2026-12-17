@@ -119,6 +119,26 @@ def _status_line_elsewhere(workspace: Path, user_settings: Path) -> str | None:
     return None
 
 
+def read_settings(path: Path, by_hand: str) -> tuple[dict, str | None]:
+    """Read a workspace settings.json for editing: (data, None), or ({}, why not).
+
+    A missing file reads as {}. A symlink, unreadable JSON or a non-object top
+    level returns a one-line reason, and the caller then touches nothing.
+    `by_hand` finishes the symlink message ("wire the hooks by hand").
+    """
+    if path.is_symlink():
+        return {}, f"skipped {SETTINGS_REL}: it is a symlink; {by_hand}"
+    if not path.exists():
+        return {}, None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return {}, f"skipped {SETTINGS_REL}: not readable as JSON ({e.__class__.__name__}); nothing changed"
+    if not isinstance(data, dict):
+        return {}, f"skipped {SETTINGS_REL}: top level is not an object; nothing changed"
+    return data, None
+
+
 def _write_atomic(path: Path, data: dict) -> None:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,17 +164,9 @@ def wire_settings(workspace: Path, apply: bool, user_settings: Path | None = Non
     """
     user_settings = user_settings or _default_user_settings()
     path = workspace / SETTINGS_REL
-    if path.is_symlink():
-        return [f"skipped {SETTINGS_REL}: it is a symlink; wire the hooks by hand"]
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            return [f"skipped {SETTINGS_REL}: not readable as JSON ({e.__class__.__name__}); nothing changed"]
-        if not isinstance(data, dict):
-            return [f"skipped {SETTINGS_REL}: top level is not an object; nothing changed"]
-    else:
-        data = {}
+    data, problem = read_settings(path, "wire the hooks by hand")
+    if problem:
+        return [problem]
 
     hooks = data.get("hooks")
     if hooks is None:
