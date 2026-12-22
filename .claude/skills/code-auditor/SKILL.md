@@ -64,6 +64,10 @@ why. An inspect re-run that finds no previous plan for the repo there also looks
 `<workspace>/projects/*/artifacts/code-auditor/`, takes the most recent plan for that repo name,
 and names the file it used as the baseline, or says that none was found.
 
+**If the caller names an output directory, use it and skip the marker lookup.** A script that
+runs this skill unattended, inside a fence, names the only folder the run can write to. Say in
+the report that the caller chose the folder.
+
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
 output outliving the run that wrote it: an inspect re-run has to find the previous plan, the
@@ -162,6 +166,16 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   mutated file so it is newer than the mutant's build — write the text back rather than moving an
   older copy into place: a build tool that decides what to rebuild by timestamp otherwise keeps the
   mutant compiled, and the next run tests the mutant.
+
+  **And leave the machine as you found it.** A run that drives the program — on a pty, or under a
+  harness with a timeout — can leave processes running when a mutant or the harness is cut off, and
+  system objects the program makes (shared memory, semaphores, a pasteboard) when a failing child
+  skips its cleanup. Start each run in a process group of its own and end the group, not just its
+  first process (SIGTERM, then SIGKILL after a grace period, then wait). Before reporting, look: no
+  process from the run's scratch path still alive — filter on the program's path, not the command
+  line, which matches your own shell — and no system object the run made still held. Measured: one
+  run left twelve processes spinning at full CPU for over an hour, and earlier runs left 17
+  shared-memory segments of the 32 a Mac allows.
 
   **And the mutant has to be able to distinguish the fix from its absence.** One that cannot is not a passing guard,
   it is a measurement of nothing, and it reads as the former. Before trusting a mutant, name what it changes **that
