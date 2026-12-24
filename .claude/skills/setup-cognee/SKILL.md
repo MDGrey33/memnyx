@@ -133,7 +133,7 @@ LLM and embedding providers are independent — the LLM choice does NOT configur
 printf 'Paste the secret: '; read -rs T; echo; [ -n "$T" ] && printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" claude-cognee-llm "$T" | security -i; [ -n "$T" ] && [ "$(security find-generic-password -a "$USER" -s claude-cognee-llm -w)" = "$T" ] && echo "Saved, ${#T} characters" || echo "NOT saved"; unset T
 ```
 
-It must print `Saved`. A secret containing `"` or `\` won't save this way. After `NOT saved`, the previous key may be overwritten, so save it again. Don't use the prompt from `security add-generic-password … -w` with no value: it silently keeps only the first 128 characters, and some provider keys are longer.
+It must print `Saved`. A secret containing `"` or `\` won't save this way. Nor will one over about 1,000 characters: the terminal stops accepting it, so press Ctrl-C. After `NOT saved`, the previous key may be overwritten, so save it again. Don't use the prompt from `security add-generic-password … -w` with no value: it silently keeps only the first 128 characters, and some provider keys are longer.
 
 (`-U` makes the same command serve both first-time add and rotation.) Verify retrievability by exit code only — `security find-generic-password -s claude-cognee-llm -w >/dev/null` — never print the value. Items created by the `security` CLI are readable by it without a GUI prompt, so the launcher works headless.
 
