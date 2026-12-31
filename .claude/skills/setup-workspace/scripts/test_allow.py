@@ -301,6 +301,8 @@ def test_a_symlinked_settings_json_is_not_reported_on(tmp_path):
 
 
 def test_init_dry_run_still_reports_retired_local_entries(tmp_path):
+    if not (SCRIPTS_DIR.parents[3] / _allow.RETIRED_REL).is_file():
+        pytest.skip("not a Memnyx source checkout (the retired list is not deployed)")
     src = build_source(tmp_path)
     ws = tmp_path / "ws"
     (ws / ".claude").mkdir(parents=True)
