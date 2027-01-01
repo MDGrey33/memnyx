@@ -65,6 +65,14 @@ why. An inspect re-run that finds no previous plan for the repo there also looks
 `<workspace>/projects/*/artifacts/code-auditor/`, takes the most recent plan for that repo name,
 and names the file it used as the baseline, or says that none was found.
 
+**If the caller names an output directory, use it and skip the marker lookup**, as long as it is
+outside the repo under audit, or is in that repo's own `artifacts/` and you have confirmed that git
+ignores the path, the same safeguard as in the exception below. A script that runs this skill
+unattended, inside a fence, names the only folder the run can write to. Say in the report that the
+caller chose the folder, and if git could commit the report there, say that too. If the folder is
+inside the repo and fails that check, stop before auditing and tell the caller why, so it can name
+another folder.
+
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
 output outliving the run that wrote it: an inspect re-run has to find the previous plan, the
@@ -79,17 +87,19 @@ takes every later step of the same command with it, which presents as "no marker
 than as an error.
 
 *(One exception to "never write into the repo": when the repo under audit **is** the scoped
-project directory, artifacts land in its own `artifacts/`. Confirm that path is actually ignored
-before writing, and fall back to workspace scope if it is not — the rule forbids writing anything
+project directory, or the caller named a folder in the repo's own `artifacts/`, artifacts land
+there. Confirm that path is actually ignored before writing. If it is not, fall back to workspace
+scope, or for a caller-named folder stop as described above — the rule forbids writing anything
 the repo would commit, and a security report is the worst possible file to commit by accident.)*
 
 **When the project's repo is linked through `src`, ask git before every write.** This is only for a
 project whose code root is `<workspace>/projects/<slug>/src`, or is missing, by the definition in the
 guardrails (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and
-the code root is not in context). For any other project, and at workspace level, skip this check. A
-user may track such a project's notes in git. The answer also decides when the notes root is inside
-the repo under audit. Ask for each file you will write, as soon as you know
-its name. Create the output directory, then ask from inside it, with the bare file name:
+the code root is not in context). For any other project, at workspace level, and for a folder the
+caller named, which has its own rule above, skip this check. A user may track such a project's notes
+in git. The answer also decides when the notes root is inside the repo under audit. Ask for each
+file you will write, as soon as you know its name. Create the output directory, then ask from inside
+it, with the bare file name:
 
 ```bash
 LC_ALL=C env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_CEILING_DIRECTORIES git -C <folder> check-ignore -q -- <file name>
@@ -195,6 +205,21 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   mutated file so it is newer than the mutant's build — write the text back rather than moving an
   older copy into place: a build tool that decides what to rebuild by timestamp otherwise keeps the
   mutant compiled, and the next run tests the mutant.
+
+  **And leave the machine as you found it.** A run that drives the program — on a pty, or under a
+  harness with a timeout — can leave processes running when a mutant or the harness is cut off, and
+  system objects the program makes (shared memory, semaphores, a pasteboard) when a failing child
+  skips its cleanup. Start each run in a process group of its own and end the group, not just its
+  first process (SIGTERM, then SIGKILL after a grace period, then wait). A program on a pty is often
+  started in a session and group of its own, which ending the run's group does not reach. Once it
+  has produced output, note its group id (`ps -o pgid= -p <pid>`), and read it again before ending
+  anything. If that is not the run's group, and its leader is a process this run started, end that
+  group too. Signal no other group: stop a program still alive after that by its own process id, and
+  any process it started that is still alive. Before reporting, look: no process from the run's
+  scratch path still alive — filter on the program's path, not the command line, which matches your
+  own shell — and no system object the run made still held. Measured: one
+  run left twelve processes spinning at full CPU for over an hour, and earlier runs left 17
+  shared-memory segments of the 32 a Mac allows.
 
   **And the mutant has to be able to distinguish the fix from its absence.** One that cannot is not a passing guard,
   it is a measurement of nothing, and it reads as the former. Before trusting a mutant, name what it changes **that
