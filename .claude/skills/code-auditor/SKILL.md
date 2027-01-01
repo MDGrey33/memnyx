@@ -210,10 +210,14 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   harness with a timeout — can leave processes running when a mutant or the harness is cut off, and
   system objects the program makes (shared memory, semaphores, a pasteboard) when a failing child
   skips its cleanup. Start each run in a process group of its own and end the group, not just its
-  first process (SIGTERM, then SIGKILL after a grace period, then wait). A program on a pty has a
-  group of its own: end that one too. Before reporting, look: no
-  process from the run's scratch path still alive — filter on the program's path, not the command
-  line, which matches your own shell — and no system object the run made still held. Measured: one
+  first process (SIGTERM, then SIGKILL after a grace period, then wait). A program on a pty is often
+  started in a session and group of its own, which ending the run's group does not reach. Once it
+  has produced output, note its group id (`ps -o pgid= -p <pid>`), and read it again before ending
+  anything. If that is not the run's group, and its leader is a process this run started, end that
+  group too. Signal no other group: stop a program still alive after that by its own process id, and
+  any process it started that is still alive. Before reporting, look: no process from the run's
+  scratch path still alive — filter on the program's path, not the command line, which matches your
+  own shell — and no system object the run made still held. Measured: one
   run left twelve processes spinning at full CPU for over an hour, and earlier runs left 17
   shared-memory segments of the 32 a Mac allows.
 
