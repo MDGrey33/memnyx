@@ -38,7 +38,7 @@ claude mcp add figma https://mcp.figma.com/mcp
 cd ~/code/<project> && cp ~/.mcp-templates/cognee.json .mcp.json
 ```
 
-(Store these patterns in `.claude/memory/mcp-reenable-recipes.md` if you accumulate more than ~5.)
+(Store these patterns in `<workspace>/.claude/memory/mcp-reenable-recipes.md` if you accumulate more than ~5.)
 
 ## What finance-controller does NOT touch
 

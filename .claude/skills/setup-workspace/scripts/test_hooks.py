@@ -30,6 +30,7 @@ SYNC_REL = ".claude/skills/setup-workspace/scripts/sync.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 import _hooks  # noqa: E402
 from _common import CANONICAL_REPO  # noqa: E402
+from test_add_project import build_sandbox, run_add_project  # noqa: E402
 
 # Literal, not derived from _hooks, so emptying HOOK_EVENTS cannot make these pass.
 EXPECTED = {
@@ -267,10 +268,10 @@ def marker(ws: Path, name: str, lines: list[str], project: str | None = None) ->
     (d / name).write_text("\n".join(["---", *lines, "---", ""]), encoding="utf-8", newline="")
 
 
-def run_hook(ws: Path, mode: str, payload: str) -> subprocess.CompletedProcess:
+def run_hook(ws: Path, mode: str, payload: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", str(ws / _hooks.COMPACTION_SCRIPT_REL), mode],
-        input=payload, capture_output=True, text=True,
+        input=payload, capture_output=True, text=True, cwd=cwd,
         env={**BASE_ENV, "COMPACTION_LOG_DIR": str(ws.parent / "log")},
     )
 
@@ -345,6 +346,32 @@ def test_markers_not_in_hellos_form_are_skipped_not_printed(tmp_path):
         assert leaked not in out
     assert f"({len(bad_cases)} marker file(s) skipped" in out
     assert "not instructions" in out
+
+
+@pytest.mark.parametrize("mode", ["pre", "resume"])
+def test_marker_of_a_project_with_its_repo_elsewhere_is_found(tmp_path, mode):
+    # The session starts in the repo, as `mmn <slug>` does. The marker is in the notes root.
+    ws = build_sandbox(tmp_path)
+    (ws / ".claude/.workspace").touch()
+    deploy_scripts(ws)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    added = run_add_project(ws, "app", "", "--repo", str(repo))
+    assert added.returncode == 0, added.stderr
+    name = "2026-11-28-mine-101010-aaaaaa.md"
+    lines = good("mine", "SESSION-A", project="app")
+    payload = json.dumps({"session_id": "SESSION-A", "cwd": str(repo)})
+
+    marker(repo, name, lines)                                 # the wrong place: not found
+    out = run_hook(ws, mode, payload, cwd=repo).stdout
+    assert "Active session markers: none found" in out
+
+    marker(ws, name, lines, project="app")
+    out = run_hook(ws, mode, payload, cwd=repo).stdout
+    assert "This session's marker" in out and out.count("- marker ") == 1
+    notes = ws.resolve() / "projects/app"
+    assert f"- marker {notes}/sessions/active/{name}\n" in out
+    assert f"  ledger {notes}/workstreams/mine.md\n" in out
 
 
 def test_hook_logs_under_workspace_artifacts(tmp_path):

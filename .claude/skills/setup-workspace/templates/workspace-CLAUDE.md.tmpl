@@ -9,7 +9,7 @@ This workspace uses a layered memory system. Optionally, it integrates with a se
 | Layer | Location | Populated by |
 |-------|----------|--------------|
 | Personal curated | `<workspace>/.claude/memory/{MEMORY,lessons-learned}.md` | `/bye` |
-| Per-project knowledge | `<workspace>/projects/<slug>/.claude/memory/` | `/bye`, committed for repos |
+| Per-project knowledge | `<code root>/.claude/memory/` | `/bye`, committed for repos |
 | Identity | `<workspace>/me/{identity,brag-log,growth,team}.md` | `/setup-workspace`, `/bye` |
 
 <!-- The @-include below auto-loads the workspace MEMORY.md index at session start.
@@ -39,19 +39,19 @@ This workspace uses a layered memory system. Optionally, it integrates with a se
 ├── contributions/                  # staged contributions (gitignored)
 ├── me/                             # identity, brag log, growth, team
 ├── source/                         # boilerplate source repos
-└── projects/                       # registered projects (gitignored)
+└── projects/                       # each project's notes root (gitignored)
 ```
 
 ### Artifacts naming
 
-Any output produced by a skill or session — feedback files, generated documents, collected data, derived artefacts — lands under an `artifacts/` directory, never co-located with `workstreams/` or `sessions/`. Artefacts mirror their scope, exactly like workstreams, sessions, and memory: workspace-scoped artefacts at the workspace root, project-scoped artefacts under the project.
+Any output produced by a skill or session — feedback files, generated documents, collected data, derived artefacts — lands under an `artifacts/` directory, never co-located with `workstreams/` or `sessions/`. Artefacts mirror their scope, like workstreams and sessions: in the workspace root or the project's notes root. Write paths in full.
 
 | Output type | Path pattern |
 |-------------|--------------|
-| Skill output, workspace scope | `artifacts/<skill-slug>/<filename>` (e.g., `artifacts/one-on-one-prep/2026-05-11-jane.md`) |
-| Skill output, project scope | `projects/<project-slug>/artifacts/<skill-slug>/<filename>` |
-| Workstream artefact, workspace scope | `artifacts/<workstream-slug>/<filename>` |
-| Workstream artefact, project scope | `projects/<project-slug>/artifacts/<workstream-slug>/<filename>` |
+| Skill output, workspace scope | `<workspace>/artifacts/<skill-slug>/<filename>` (e.g., `one-on-one-prep/2026-05-11-jane.md`) |
+| Skill output, project scope | `<notes root>/artifacts/<skill-slug>/<filename>` |
+| Workstream artefact, workspace scope | `<workspace>/artifacts/<workstream-slug>/<filename>` |
+| Workstream artefact, project scope | `<notes root>/artifacts/<workstream-slug>/<filename>` |
 
 Separation of concerns: `workstreams/` files are open-item ledgers that `/bye` writes into; mixing observational output pollutes that lifecycle. Resolve scope from the session marker, never from cwd.
 
@@ -71,7 +71,7 @@ Run `/setup-cognee` or `/setup-wikibase` to install a semantic-memory backend (o
 
 | Skill | Purpose |
 |-------|---------|
-| `/setup-workspace` | Initialise the workspace; sync upstream changes; add projects |
+| `/setup-workspace` | Initialise the workspace (`init`); add projects (`add-project`); move a linked project's notes out of its repo (`migrate-project`, optional); sync upstream changes (`sync`) |
 | `/project-registry` | Manage the project registry (add/remove/update/list) |
 | `/hello` | Start a new session — loads context, checks MCP health, recaps last session |
 | `/bye` | End the session — summarize work, capture lessons, persist memory |
@@ -127,7 +127,7 @@ Run `/setup-cognee` or `/setup-wikibase` to install a semantic-memory backend (o
 Skills in `.claude/skills/` are **deployed copies** — maintained in the boilerplate source, not in service repos. Do not edit them here directly.
 
 To propose a skill improvement:
-1. Use `/contribute` to generalise the lesson and stage it in `contributions/`
+1. Use `/contribute` to generalise the lesson and stage it in `<workspace>/contributions/`
 2. The Memnyx maintainer runs `/pull-contributions` to apply it
 3. Changes land via GitHub PR and maintainer review
 

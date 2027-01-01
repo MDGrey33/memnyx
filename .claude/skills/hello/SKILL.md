@@ -20,13 +20,15 @@ The skill's base directory is `<workspace>/.claude/skills/hello/`. Resolve `<wor
 
 Compute one of five cases. The result is a *hint* for phrasing in step 7; it does not by itself decide the active project.
 
-A session whose cwd is outside `<workspace>/` is allowed in **exactly ONE** case: cwd is a **registered project's own directory** (the real path a `<workspace>/projects/<slug>` symlink points to), launched with `--add-dir <workspace>` (the *Registered project (external path)* case below). The workspace is located in step 1 from this skill's own base directory, which is what makes that one case workable. **Every other outside-workspace cwd is refused** (the *Outside workspace (refuse)* case). This is a closed exception — do NOT extend it to any other outside-workspace scenario, and do NOT improvise a project binding for a directory that is not a registered project's own directory.
+**Which root holds cwd.** The guardrails define a project's *notes root* and *code root* (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and the code root is not in context). The roots to compare are `<workspace>` itself and both roots of every registered project; leave out a root that is missing. Take the real path of each, and of cwd. Of the roots that are cwd or a folder above it, the deepest decides, so a project inside the workspace wins over the workspace. If a project's root is `<workspace>` itself, the workspace decides. If two projects tie because they share a repo, the hint is both: name them in step 7 and ask, never pick.
 
-- **Registered project (in-workspace)** — cwd is under `<workspace>/projects/<slug>/` and `<slug>` is in the registry. Hint = that project.
-- **Registered project (external path)** — cwd is *not* under `<workspace>/`, **and** `realpath(cwd)` is (or is under) `realpath(<workspace>/projects/<slug>)` for some registered `<slug>` — i.e. launched directly from the project's own directory (the symlink's real target), with the workspace supplied via `--add-dir`. This is the only sanctioned outside-workspace case. Hint = that project. **In this case the project folder's own `.mcp.json` and `.claude/settings.json` are in effect, not the workspace's** — workspace-scoped MCP servers do not load (user-scope ones still do). Surface this plainly in the recap (step 6) so the engineer is not surprised by a different MCP/settings surface.
-- **Workspace-level** — cwd equals `<workspace>/`, or is under `<workspace>/` but not under `<workspace>/projects/<slug>/`. Hint = workspace-level work.
+A session whose cwd is outside `<workspace>/` is allowed in **exactly ONE** case: cwd is in a **registered project's own directory** (the real path of its notes root or code root, or below it), launched with `--add-dir <workspace>` (the *Registered project (external path)* case below). The workspace is located in step 1 from this skill's own base directory, which is what makes that one case workable. **Every other outside-workspace cwd is refused** (the *Outside workspace (refuse)* case). This is a closed exception — do NOT extend it to any other outside-workspace scenario, and do NOT improvise a project binding for a directory that is not a registered project's own directory.
+
+- **Registered project (in-workspace)** — cwd is under `<workspace>/`, and the deciding root is a registered project's; or cwd as reported is under `<workspace>/projects/<slug>/` (its `src` link included) and `<slug>` is in the registry. Hint = that project.
+- **Registered project (external path)** — cwd is *not* under `<workspace>/`, **and** the deciding root is a registered project's — i.e. launched directly from the project's repo, as `mmn <slug>` does, with the workspace supplied via `--add-dir`. This is the only sanctioned outside-workspace case. Hint = that project. **In this case the project folder's own `.mcp.json` and `.claude/settings.json` are in effect, not the workspace's** — workspace-scoped MCP servers do not load (user-scope ones still do). Surface this plainly in the recap (step 6) so the engineer is not surprised by a different MCP/settings surface.
+- **Workspace-level** — cwd equals `<workspace>/`, or is under `<workspace>/` but not under `<workspace>/projects/<slug>/`, and the deciding root is `<workspace>`. Hint = workspace-level work.
 - **Unregistered project** — cwd is under `<workspace>/projects/<slug>/` but `<slug>` is NOT in the registry. Hint = offer inline registration via `/setup-workspace add-project`.
-- **Outside workspace (refuse)** — cwd is not under `<workspace>/` **and** does not resolve to any registered project's directory. **Refuse and stop here.** Give a clear, specific message: the session was started outside the workspace and outside every registered project, so Memnyx cannot bind it to a project. Tell the user exactly what to do — `cd` into `<workspace>` (or into a registered project's own directory) and rerun `/hello` — and, if they intended the current folder, that it is not a registered project (point them at `/setup-workspace add-project`, or at launching from the workspace).
+- **Outside workspace (refuse)** — cwd is not under `<workspace>/` **and** does not resolve to any registered project's directory. **Refuse and stop here.** Give a clear, specific message: the session was started outside the workspace and outside every registered project, so Memnyx cannot bind it to a project. Tell the user exactly what to do — `cd` into `<workspace>` (or into a registered project's own directory) and rerun `/hello` — and, if they intended the current folder, that it is not a registered project (point them at `/setup-workspace add-project <slug> --repo <path>`, run from the workspace, or at launching from the workspace).
 
 ### 3. Load workspace-scope context
 
@@ -84,7 +86,7 @@ Phrasing branches on the cwd hint. In every variant, be honest about inference a
 
 - **Workspace-level hint** → "What are you working on today? I'll infer whether to treat it as project work or workspace-level work and confirm before proceeding. You can also explicitly say 'register a new project' or 'this is a one-off task' to skip the inference."
 - **Registered-project hint** → "Looks like you're in `<slug>`. Continuing on that, or working on something else today? (If something else, I'll infer the scope and confirm — or you can ask me to register a new project.)"
-- **Registered-project (external path) hint** → "You're in `<slug>`'s own directory (the workspace references it via symlink, and you launched with `--add-dir`). Continuing on `<slug>`, or something else? Heads-up: this session is using `<slug>`'s own MCP servers and settings, not the workspace's." Then resolve exactly as for the registered-project hint.
+- **Registered-project (external path) hint** → "You're in `<slug>`'s own directory (the workspace links to it, and you launched with `--add-dir`). Continuing on `<slug>`, or something else? Heads-up: this session is using `<slug>`'s own MCP servers and settings, not the workspace's." Then resolve exactly as for the registered-project hint.
 - **Unregistered-project hint** → "`<slug>` isn't registered yet. Want me to register and scaffold it now (calls `/setup-workspace add-project`), or are you treating this as a one-off?"
 
 Resolution rules — match the registry first:
@@ -104,22 +106,31 @@ Resolution rules — match the registry first:
 When the user names a project that isn't registered (and it's not the unregistered-cwd branch):
 
 1. Confirm the slug with the user (lowercase, hyphens, starts with a letter).
-2. If `<workspace>/projects/<slug>/` doesn't exist, instruct the user to create it first:
-   - Fresh project: `mkdir <workspace>/projects/<slug>`
-   - Existing repo elsewhere: `ln -s /path/to/real/repo <workspace>/projects/<slug>`
-3. Run `/setup-workspace add-project <slug> [description]`. Scaffolds the project AND registers it in one step. Do NOT call `/project-registry add` directly — it doesn't scaffold memory or session-marker dirs.
+2. Ask whether the project has a repo that lives elsewhere, unless `<workspace>/projects/<slug>/` exists already or the user has said.
+3. Register it:
+   - `<workspace>/projects/<slug>` is already there, as a link, or as a folder for which the user names no repo elsewhere: run `/setup-workspace add-project <slug> [description]`, without `--repo`.
+   - Fresh project: if `<workspace>/projects/<slug>/` doesn't exist, instruct the user to create it first (`mkdir <workspace>/projects/<slug>`). Then run `/setup-workspace add-project <slug> [description]`.
+   - Existing repo elsewhere, and `<workspace>/projects/<slug>` is not there, or is a folder that is empty or holds only notes: run `/setup-workspace add-project <slug> [description] --repo <path>`. It makes the project folder itself.
 
-The project is now selected.
+   In every case it scaffolds the project AND registers it in one step. Do NOT call `/project-registry add` directly — it doesn't scaffold memory or session-marker dirs.
+
+If the command stops, pass on what it prints. The project is registered and selected only once it has succeeded.
 
 ### 9. Layer project-scope context (when scope = project)
 
-- **Read `<workspace>/projects/<slug>/CLAUDE.md` with the Read tool, then load its `@`-imports.** Use the Read tool (not Bash) — the injection side-channel that the check below keys on only fires on a Read-tool open; a Bash read never triggers it, so the check would always say "not injected" and you'd re-read every import (correct, but you lose the point of the check). Reading a project file *sometimes* makes the harness inject that project's `CLAUDE.md` `@`-imports (e.g. its `MEMORY.md`) into context as a separate system-reminder — and sometimes not; the behaviour is inconsistent and must not be relied on. So after reading the CLAUDE.md, for each file it `@`-imports (resolve each `@path` relative to the CLAUDE.md; skip any inside backticks or a fenced code block; follow only the **direct** imports the project CLAUDE.md declares — don't recurse into imports-of-imports, which today's project memory doesn't use): **did its content just arrive as a system-reminder injection right after your CLAUDE.md read? If not — or if you're unsure — read it yourself.** Prioritise never missing an import over avoiding a duplicate: a duplicate is cheap, but skipping a file that wasn't actually injected loses project memory (the failure this guards against). Checking for that *visible injection event* is reliable in a way that introspecting your whole context window is not. This tracks whatever the CLAUDE.md declares, so it stays correct as the project's imports change. (The Read tool's own *result* never resolves `@`-imports — the CLAUDE.md comes back with the literal `@…` line; imported content, when present, arrived via that separate injection, not the tool result.)
-- **Read `<workspace>/projects/<slug>/.claude/memory/project-context.md`** with the **Read tool** (domain context; skip silently if missing). Beyond its content, this Read is the reliable trigger for the project's skill discovery (below). It isn't a CLAUDE.md import — a separate read.
-- **Do NOT read `lessons-learned.md`** — raw inbox; `grep -c` for the recap count, never full-read (same rule as step 3).
+Find the project's code root by the definition in the guardrails. `CLAUDE.md` and `.claude/` are read from there; workstreams, sessions and markers stay in the notes root.
+
+**If the code root is missing**, run `(cd <workspace> && python3 .claude/skills/setup-workspace/scripts/add_project.py <slug> --dry-run)`. It exits 1 and prints why the repo is missing and how to repair it. Always pass `--dry-run`: without it the script can write. Tell the user the repo is missing and pass on the repair lines as printed. Then skip the reads from the code root and go on with the notes. Only if `<workspace>/projects/<slug>` is itself a dead link are there no notes either: write nothing there, and ask the user to repair the link or to work at workspace level for now.
+
+**If the code root is `<workspace>/projects/<slug>/src` and there is no `CLAUDE.md` in it**, the link may lead to the project's repo or to some other folder. Run the same command, also with `--dry-run`. It exits 1 and prints the two choices. Pass them on as printed and ask the user which one is right. Until that is settled, skip the reads from the code root, write nothing there, and go on with the notes. Do not use the notes root as the code root instead. Once the user has settled it, do this step again.
+
+- **Read `<code root>/CLAUDE.md` with the Read tool, then load its `@`-imports.** Use the Read tool (not Bash) — the injection side-channel that the check below keys on only fires on a Read-tool open; a Bash read never triggers it, so the check would always say "not injected" and you'd re-read every import (correct, but you lose the point of the check). Reading a project file *sometimes* makes the harness inject that project's `CLAUDE.md` `@`-imports (e.g. its `MEMORY.md`) into context as a separate system-reminder — and sometimes not; the behaviour is inconsistent and must not be relied on. So after reading the CLAUDE.md, for each file it `@`-imports (resolve each `@path` relative to the CLAUDE.md; skip any inside backticks or a fenced code block; follow only the **direct** imports the project CLAUDE.md declares — don't recurse into imports-of-imports, which today's project memory doesn't use): **did its content just arrive as a system-reminder injection right after your CLAUDE.md read? If not — or if you're unsure — read it yourself.** Prioritise never missing an import over avoiding a duplicate: a duplicate is cheap, but skipping a file that wasn't actually injected loses project memory (the failure this guards against). Checking for that *visible injection event* is reliable in a way that introspecting your whole context window is not. This tracks whatever the CLAUDE.md declares, so it stays correct as the project's imports change. (The Read tool's own *result* never resolves `@`-imports — the CLAUDE.md comes back with the literal `@…` line; imported content, when present, arrived via that separate injection, not the tool result.)
+- **Read `<code root>/.claude/memory/project-context.md`** with the **Read tool** (domain context; skip silently if missing). Beyond its content, this Read is the reliable trigger for the project's skill discovery (below). It isn't a CLAUDE.md import — a separate read.
+- **Do NOT read `<code root>/.claude/memory/lessons-learned.md`** — raw inbox; `grep -c` for the recap count, never full-read (same rule as step 3).
 
 List `<workspace>/projects/<slug>/workstreams/*.md` (read on demand at step 10).
 
-**Skill discovery is a separate mechanism — that's why `project-context.md` is read with the Read tool.** A Read/Edit-tool access to a file under `<workspace>/projects/<slug>/.claude/` registers that project's `.claude/skills/` (invocable, autocomplete included); Bash (`cat`/`sed`/`grep`) does not. The `project-context.md` read above is that trigger. It is independent of `@`-import loading — which is why the imports are handled by the check-then-fill above rather than assumed to arrive. Discovery covers the skills format only; legacy `.claude/commands/` files never register on-demand (they load when the session starts in that project, or via an explicit `--add-dir`/`/add-dir`).
+**Skill discovery is a separate mechanism — that's why `project-context.md` is read with the Read tool.** A Read/Edit-tool access to a file under `<code root>/.claude/` registers that project's `.claude/skills/` (invocable, autocomplete included); Bash (`cat`/`sed`/`grep`) does not. The `project-context.md` read above is that trigger. It is independent of `@`-import loading — which is why the imports are handled by the check-then-fill above rather than assumed to arrive. Discovery covers the skills format only; legacy `.claude/commands/` files never register on-demand (they load when the session starts in that project, or via an explicit `--add-dir`/`/add-dir`).
 
 For workspace-level scope, the memory at `<workspace>/.claude/memory/` is already loaded in step 3 — the workspace `CLAUDE.md` is the cwd's own file, so the harness loads it and expands its `@`-imports at launch (this is why the workspace `MEMORY.md` genuinely does arrive for free, unlike the project one). Just list `<workspace>/workstreams/*.md`.
 
@@ -136,7 +147,7 @@ Seed the hint by matching the user's stated topic against workstreams (a cheap, 
    - **Narrow by filename, peek to describe, ingest only on selection.** From the candidate filenames, narrow to the few plausible ones by name, discarding obvious false positives. To write a useful disambiguation, **peek at the top of each narrowed candidate with `head` (Bash)** — header / status / first open items, a bounded few-line read. Use **Bash, not the Read tool**, for the peek: a Read-tool touch of a candidate *workstream* file (a normal project subdirectory, not `.claude/`) can trigger that project's nested-`CLAUDE.md` **load** — the harness side-loads that project's `CLAUDE.md` + its `@`-imported memory (observed: cross-scope `sessions/` reads did exactly this in a live run). You don't want a not-yet-picked candidate's whole project layered in. (This is the nested-CLAUDE.md load, distinct from skill discovery — discovery is `.claude/`-only and wouldn't fire on a `workstreams/` read anyway; the load is what a normal-subdir read triggers.) Reserve project-context layering for the *chosen* project at step 9. Read a workstream's **full** body only once the user picks it (or on a single unambiguous match). Do not scan `artifacts/` — even by filename — to corroborate: the workstream corpus is the only sanctioned discovery source; `sessions/`, `artifacts/`, and memory stay off-limits for finding the work.
    - **Cross-project candidates drive scope too.** If matches span more than one project/scope, surface them all as `<project> / <workstream>` and ask one focused disambiguation. Picking a candidate in another project sets scope to that (registered) project — if step 7 has not already layered it, run step 9 for the chosen project before loading the workstream. When step 7 already ran this scan to resolve scope, reuse its result here; do not re-grep.
 
-2. **Recency fallback** (no topic, or the scan found nothing). List `<scope>/sessions/*.md`, parse `<YYYY-MM-DD>` and `<HHMMSS>` from each filename, sort by parsed datetime descending, take the most recent. Extract the workstream slug from the filename (`<YYYY-MM-DD>-<workstream-slug>-<HHMMSS>-<6hex>.md` — the slug is the middle segment between the date and the timestamp). If no session files exist, skip the hint.
+2. **Recency fallback** (no topic, or the scan found nothing). List `<notes root>/sessions/*.md`, parse `<YYYY-MM-DD>` and `<HHMMSS>` from each filename, sort by parsed datetime descending, take the most recent. Extract the workstream slug from the filename (`<YYYY-MM-DD>-<workstream-slug>-<HHMMSS>-<6hex>.md` — the slug is the middle segment between the date and the timestamp). If no session files exist, skip the hint.
 
 **Graceful degrade — a scan miss is never a dead end.** Fall to the recency hint; if that is empty too, just ask ("Which workstream are you on, or is this a new one?"). Do not escalate to content-grepping `sessions/` or `artifacts/` to force a match — that is the corpus the cost boundary protects.
 
@@ -149,11 +160,11 @@ Phrasing branches on what seeded the hint:
 
 Resolution:
 
-- **Continue** → load the named workstream file from the active scope's `workstreams/`.
+- **Continue** → load the named workstream file from `<notes root>/workstreams/`.
 - **Match an existing workstream** (semantic, not regex) → confirm and load.
-- **New** → derive a slug from the user's description (sanitisation below); offer for confirmation; create `<scope>/workstreams/<slug>.md` with a one-line header (`# Workstream: <slug>` plus start date). No open-items section pre-populated — that's content `/bye` accumulates.
+- **New** → derive a slug from the user's description (sanitisation below); offer for confirmation; create `<notes root>/workstreams/<slug>.md` with a one-line header (`# Workstream: <slug>` plus start date). No open-items section pre-populated — that's content `/bye` accumulates.
 
-**After workstream is confirmed**: find the most recent `<scope>/sessions/*-<workstream-slug>-*.md` and load it as the session narrative. Skip silently if none exists.
+**After workstream is confirmed**: find the most recent `<notes root>/sessions/*-<workstream-slug>-*.md` and load it as the session narrative. Skip silently if none exists.
 
 **Slug sanitisation** (workstream and open-item slugs):
 
@@ -163,12 +174,12 @@ Resolution:
 - Trim to 50 characters.
 - Force `.md` extension on workstream filenames.
 - Reject input containing `..`, `/`, or other path separators — re-prompt.
-- Always join the sanitised slug to `<scope>/workstreams/` (never concatenate raw user input into a path).
+- Always join the sanitised slug to `<notes root>/workstreams/` (never concatenate raw user input into a path).
 - Fail with a validation prompt if the input cannot be safely normalised.
 
 ### 11. Check for an existing active marker on this workstream
 
-Now that scope and workstream are known, scan `<scope>/sessions/active/*-<workstream-slug>-*.md` — workstream-local only. No cross-scope scan; step 6's recap already surfaced cross-scope sessions for the user's awareness, and acting on those is the user's decision, not this skill's.
+Now that scope and workstream are known, scan `<notes root>/sessions/active/*-<workstream-slug>-*.md` — workstream-local only. No cross-scope scan; step 6's recap already surfaced cross-scope sessions for the user's awareness, and acting on those is the user's decision, not this skill's.
 
 Branches by count:
 
@@ -179,7 +190,7 @@ Branches by count:
    Active marker on this workstream:
      Open item: <open_item_summary>
      Started:   <age> ago
-     File:      <relative path>
+     File:      <full path>
 
    Resume that work, or start fresh?
    ```
@@ -251,12 +262,12 @@ Open items in this scope:
   <workstream-2>:
     - <item>
 
-Project skills: <names discovered from the project's .claude/skills/, or omit the line>
-Marker: <relative path>
+Project skills: <names discovered from <code root>/.claude/skills/, or omit the line>
+Marker: <full path>
 ```
 
-Open items are listed grouped by workstream — never flat, never all attributed to the active workstream. Cross-reference each `workstreams/*.md` file in the active scope to build the list.
+Open items are listed grouped by workstream — never flat, never all attributed to the active workstream. Cross-reference each `<notes root>/workstreams/*.md` file to build the list.
 
-The "Project skills" line surfaces what step 9's discovery side effect made invocable — list the skill names from the active project's `.claude/skills/` so the user knows they can type them. Omit the line entirely when the project ships none.
+The "Project skills" line surfaces what step 9's discovery side effect made invocable — list the skill names from `<code root>/.claude/skills/` so the user knows they can type them. Omit the line entirely when the project ships none.
 
 If step 11 left an unrescued prior marker on this workstream (the user picked "Fresh" or didn't resume one of multiple candidates), surface it after the open-items list with its full path so the user can decide what to do with it. Do not act on it automatically.

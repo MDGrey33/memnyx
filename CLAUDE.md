@@ -9,20 +9,24 @@ Three scopes, each with its own owner and location:
 | Scope | Location | Purpose |
 |-------|----------|---------|
 | Personal | `<workspace>/me/` | Identity, team roster, brag log, growth notes |
-| Project | `<project>/.claude/memory/` + project root | Process knowledge, domain context, working state |
+| Project | `<code root>/.claude/memory/` + `<notes root>/` | Process knowledge, domain context, working state |
 | Contributions | `<workspace>/contributions/` | Generalised lessons staged for Memnyx |
+
+Every project has two roots (exact rule: `.claude/docs/agent-guardrails.md`). The notes root is always `<workspace>/projects/<slug>`. The code root holds the project's `CLAUDE.md`, `.claude/` and code. They are the same folder, unless `add-project --repo` linked a repo: then the code root is `projects/<slug>/src`, and the repo holds no notes.
 
 Project layout:
 
 ```
-<project root>/
+<notes root>/
 ├── workstreams/           # Per-topic working context (gitignored)
 ├── sessions/active/       # Active session markers (gitignored)
 ├── sessions/              # Closed session narratives (gitignored)
 ├── collected/             # Raw collection outputs from skills (gitignored)
-└── artifacts/             # Synthesised skill outputs (gitignored)
+├── artifacts/             # Synthesised skill outputs (gitignored)
+├── contributions/         # Staged Memnyx contributions (gitignored)
+└── src                    # Link to the repo, only with --repo
 
-.claude/
+<code root>/.claude/
 ├── memory/
 │   ├── MEMORY.md              # Distilled knowledge (curated, always loaded)
 │   ├── lessons-learned.md     # Raw lessons inbox (always loaded)
@@ -52,7 +56,7 @@ Run `/setup-workspace init --workspace <path>` to initialise a workspace (see RE
 
 | Skill | Purpose |
 |-------|---------|
-| `/setup-workspace` | (v2) Workspace lifecycle — `init` (first-time setup: deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug>` (scaffolds + registers a project), `sync` (re-copies skills/agents/hook scripts from source, flags conflicts; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release) |
+| `/setup-workspace` | (v2) Workspace lifecycle — `init` (first-time setup: deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [--repo <path> \| --plain]` (scaffolds + registers a project; `--repo` links a repo that lives elsewhere), `migrate-project <slug> [--dry-run]` (optional: moves a project's notes out of its repo, when `projects/<slug>` is itself a link to that repo), `sync` (re-copies skills/agents/hook scripts from source, flags conflicts; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release) |
 | `/project-registry` | (v2) Manage the workspace project registry — `add` / `remove` / `update` / `list`. Single mutation point; other skills read the index directly. |
 | `/hello` | Start a new session — loads context, checks MCP health, recaps last session |
 | `/bye` | End the session — summarize work, capture lessons, persist memory |
@@ -120,7 +124,7 @@ To propose a skill improvement:
 
 1. **Setup** (once per machine): `/setup-workspace init --workspace <path>` from the cloned source dir
 2. **Start**: `/hello` at the beginning of each session
-3. **Work**: use skills, register projects with `/setup-workspace add-project`
+3. **Work**: use skills, register projects with `/setup-workspace add-project` (`--repo <path>` for a repo elsewhere)
 4. **End**: `/bye` when done
 5. **Sync** (periodic): `/setup-workspace sync` to pull upstream skill updates
 

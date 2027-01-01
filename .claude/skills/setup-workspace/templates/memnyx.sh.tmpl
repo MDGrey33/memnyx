@@ -9,15 +9,16 @@
 # dash (and mksh, pdksh) cannot, so they keep the baked path. A folder only
 # counts if it holds .claude/.workspace, so a copy sourced from somewhere random
 # never guesses. The folder is reported as its physical path (symlinks resolved),
-# the same form `mmn <slug>` uses for the project folder.
+# the same form `mmn <slug>` uses for the folder it starts in.
 #
-# Every `$(cd … && pwd -P)` in this file is written `\cd … >/dev/null 2>&1`. The
-# backslash skips a `cd` alias (Omarchy aliases `cd` to zoxide's `zd`, which
-# prints an icon line and the path when given `--`), and the redirect drops
-# anything a `cd` function prints. Without both, the noise lands in the captured
-# path and the check after it fails silently: no hooks, or no project. The
-# `cd` into the project before launching is `\cd` too, so an alias cannot send
-# Claude to another folder (zoxide does not record that jump). A `cd`
+# Every `$(cd … && pwd -P)` in this file is written `unset -f cd …; \cd … >/dev/null
+# 2>&1`. The backslash skips a `cd` alias (Omarchy aliases `cd` to zoxide's `zd`,
+# which prints an icon line and the path when given `--`). `unset -f` takes away a
+# `cd` function, for that step only: it could print, or fail and return 0, and in
+# ksh93u+m one that prints makes the whole `$(…)` empty. Without both, the path is
+# wrong or empty, and the check after it fails silently: no hooks, or no project.
+# The `cd` into the project before launching is `\cd` too, so an alias cannot send
+# Claude to another folder (zoxide does not record that jump). There a `cd`
 # function still runs, so one that fails but returns 0 is not caught.
 #
 # This runs only once the file is being sourced. The line in your shell profile
@@ -41,8 +42,8 @@ fi
 _mmn_found=
 if [ -n "$_mmn_self" ]; then
   case "$_mmn_self" in
-    */*) _mmn_found=$(CDPATH= \cd -- "${_mmn_self%/*}/.." >/dev/null 2>&1 && pwd -P) ;;
-    *)   _mmn_found=$(CDPATH= \cd -- .. >/dev/null 2>&1 && pwd -P) ;;
+    */*) _mmn_found=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "${_mmn_self%/*}/.." >/dev/null 2>&1 && pwd -P) ;;
+    *)   _mmn_found=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- .. >/dev/null 2>&1 && pwd -P) ;;
   esac
 fi
 if [ -n "$_mmn_found" ] && [ -f "$_mmn_found/.claude/.workspace" ]; then
@@ -54,16 +55,20 @@ unset _mmn_baked_ws _mmn_self _mmn_found
 
 # mmn — launch Claude with the memnyx workspace attached.
 #   mmn              launch in the current folder, with the workspace added
-#   mmn <slug>       jump to a registered project's clone, then launch
+#   mmn <slug>       jump to a registered project's repo, then launch
 #   mmn -<flag> ...  launch in the current folder, passing flags through to claude
 #
 # Before launching it prints a banner showing the directory it will cd into and
 # the exact command it runs, so there is no hidden behaviour.
 #
-# The clone-jump resolves the REAL path of <workspace>/projects/<slug> (via
-# cd + `pwd -P`, since stock macOS has no `realpath`), so the project's own
-# .mcp.json/settings load — launching from the symlink path would load the
-# workspace's instead. An unrecognised slug is refused, never guessed.
+# A project's code root is the folder with its CLAUDE.md, .claude/ and code. It is
+# <workspace>/projects/<slug> itself, which may be a link to the repo, or the repo
+# that a `src` link in that folder leads to, when the folder has no CLAUDE.md.
+# mmn starts in the REAL path of the code root (via cd + `pwd -P`, since stock
+# macOS has no `realpath`), so the repo's own .mcp.json/settings load — launching
+# from the symlink path would load the workspace's instead. An unrecognised slug is
+# refused, never guessed; so is a project whose repo is missing, with the way to
+# repair it.
 mmn() {
   _mmn_ws="$MEMNYX_WORKSPACE"
   if [ -z "$_mmn_ws" ]; then
@@ -93,17 +98,153 @@ mmn() {
         echo "mmn: the workspace folder $_mmn_ws does not exist, so project '$1' cannot be found — run /setup-workspace sync to regenerate this file" >&2
         return 1
       fi
-      _mmn_dir=$(\cd "$_mmn_ws/projects/$1" >/dev/null 2>&1 && pwd -P)
-      if [ -n "$_mmn_dir" ] && [ -d "$_mmn_dir" ]; then
-        shift
-        _mmn_run "$_mmn_dir" "$@"
-      else
-        echo "mmn: '$1' is not a registered project under $_mmn_ws/projects/" >&2
-        return 1
-      fi
+      _mmn_dir=$(_mmn_start_dir "$1") || return 1
+      shift
+      _mmn_run "$_mmn_dir" "$@"
       ;;
   esac
 }
+
+# The next five functions have a body in ( ), not { }: it runs in a subshell, so
+# their variables do not stay behind in your shell.
+
+# _mmn_start_dir <slug> — print the real path of the project's code root. If there
+# is no folder to start in, say why on stderr and fail.
+_mmn_start_dir() (
+  _mmn_project=$_mmn_ws/projects/$1
+  _mmn_root=$(_mmn_code_root "$_mmn_project") || exit 1
+  if _mmn_real=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$_mmn_root" >/dev/null 2>&1 && pwd -P); then
+    printf '%s\n' "$_mmn_real"
+  elif [ "$_mmn_root" = "$_mmn_project" ]; then
+    echo "mmn: '$1' is not a registered project under $_mmn_ws/projects/" >&2
+    exit 1
+  else
+    printf 'mmn: the repo of %s is there but cannot be opened: %s\n' \
+      "$_mmn_project" "$(_mmn_link_target "$_mmn_root")" >&2
+    exit 1
+  fi
+)
+
+# _mmn_code_root <path of projects/slug> — print the path of the code root, or say
+# on stderr why the repo is missing and how to repair it, and fail.
+#
+# This is a copy of the rule in code_root() and of the texts of RepoMissingError, in
+# scripts/_common.py of the setup-workspace skill; the reasons for the rule are
+# there. Change both together. test_code_root_copies.py runs both on the same cases.
+_mmn_code_root() (
+  _mmn_project=$1
+  _mmn_src=$1/src
+  _mmn_add="/setup-workspace add-project ${1##*/}"
+
+  # 0. The project is itself a link: that is the code root, whatever is behind it.
+  if [ -L "$_mmn_project" ]; then
+    if [ -e "$_mmn_project" ]; then
+      printf '%s\n' "$_mmn_project"
+      exit 0
+    fi
+    # add-project refuses a project that is a link, so do not name it here.
+    printf '%s\n' \
+      "mmn: the repo of $_mmn_project is missing: the project folder is a link that leads nowhere, or to a place that cannot be opened" \
+      "The link points to $(_mmn_link_target "$_mmn_project")" \
+      "Put the repo back at that place, or point the link at the repo's new place." >&2
+    exit 1
+  fi
+
+  # 1. It has a CLAUDE.md of its own: a plain project, wherever src leads.
+  if [ -e "$_mmn_project/CLAUDE.md" ]; then
+    printf '%s\n' "$_mmn_project"
+    exit 0
+  fi
+
+  if [ -L "$_mmn_src" ]; then
+    # 3. src leads nowhere.
+    if [ ! -e "$_mmn_src" ]; then
+      printf '%s\n' \
+        "mmn: the repo of $_mmn_project is missing: its src link leads nowhere, or to a place that cannot be opened" \
+        "The src link points to $(_mmn_link_target "$_mmn_src")" \
+        "Clone the repo and run: $_mmn_add --repo <path>" >&2
+      _mmn_own=$(_mmn_move_away_first "$_mmn_project")
+      if [ -n "$_mmn_own" ]; then
+        # It may be a plain project with a src link of its own.
+        printf '%s\n' "$_mmn_own" \
+          "If the project has no repo elsewhere, repair the src link or remove it" >&2
+      fi
+      exit 1
+    fi
+    # 2. src leads to a folder outside the project.
+    if [ -d "$_mmn_src" ] && ! _mmn_leads_inside "$_mmn_src" "$_mmn_project"; then
+      printf '%s\n' "$_mmn_src"
+      exit 0
+    fi
+  fi
+
+  # 5. It has a .git (a folder or a file) or a .claude of its own: a plain project.
+  for _mmn_name in .git .claude; do
+    if [ -e "$_mmn_project/$_mmn_name" ] || [ -L "$_mmn_project/$_mmn_name" ]; then
+      printf '%s\n' "$_mmn_project"
+      exit 0
+    fi
+  done
+
+  # 4. There are notes.
+  for _mmn_name in artifacts workstreams sessions collected contributions; do
+    if [ -d "$_mmn_project/$_mmn_name" ]; then
+      printf '%s\n' \
+        "mmn: the repo of $_mmn_project is missing: it holds notes but no CLAUDE.md, and no src link to a repo elsewhere" \
+        "Clone the repo and run: $_mmn_add --repo <path>" >&2
+      _mmn_move_away_first "$_mmn_project" >&2
+      if [ -e "$_mmn_src" ]; then
+        printf '%s\n' "Before that, move away what is now at $_mmn_src" >&2
+      fi
+      printf '%s\n' "If the project has no repo elsewhere, run: $_mmn_add --plain" >&2
+      exit 1
+    fi
+  done
+
+  # 5. Anything else, also when nothing is there.
+  printf '%s\n' "$_mmn_project"
+)
+
+# _mmn_move_away_first <project> — print a line for each thing that makes the folder a
+# project of its own: add-project refuses --repo while one is there. A copy of
+# OWN_PROJECT_MARKERS in _common.py. A link that leads nowhere counts too (-L).
+_mmn_move_away_first() (
+  for _mmn_name in CLAUDE.md .claude .git; do
+    if [ -e "$1/$_mmn_name" ] || [ -L "$1/$_mmn_name" ]; then
+      printf '%s\n' "Before that, move away what is now at $1/$_mmn_name"
+    fi
+  done
+)
+
+# _mmn_link_target <link> — print where a link points, as an absolute path.
+_mmn_link_target() (
+  _mmn_target=$(\readlink "$1")
+  case "$_mmn_target" in
+    /*) ;;
+    *) _mmn_target=${1%/*}/$_mmn_target ;;
+  esac
+  printf '%s\n' "$_mmn_target"
+)
+
+# _mmn_leads_inside <link to a folder> <project> — is the folder the project itself,
+# or inside it? Compares the folders (-ef), not their names: a folder above may be a
+# link, and a file system may ignore letter case.
+_mmn_leads_inside() (
+  if ! _mmn_at=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$1" >/dev/null 2>&1 && pwd -P); then
+    # It may not be entered. Follow the link by hand, and look from the folder above.
+    _mmn_at=$1
+    while [ -L "$_mmn_at" ]; do
+      _mmn_at=$(_mmn_link_target "$_mmn_at")
+      while [ "$_mmn_at" != "${_mmn_at%/}" ]; do _mmn_at=${_mmn_at%/}; done
+    done
+    _mmn_at=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "${_mmn_at%/*}/" >/dev/null 2>&1 && pwd -P) || exit 1
+  fi
+  while [ -n "$_mmn_at" ]; do
+    if [ "$_mmn_at" -ef "$2" ]; then exit 0; fi
+    _mmn_at=${_mmn_at%/*}
+  done
+  exit 1
+)
 
 # Launching in the current folder does not need the workspace folder, so a missing
 # one only earns a warning; looking up a project by name does need it and refuses.
@@ -129,7 +270,7 @@ _mmn_run() {
   fi
   # The compaction-safeguard hooks are wired in the workspace's settings.json,
   # which Claude Code loads only when it starts at the workspace root itself.
-  # Anywhere else (a project's clone, a subfolder) mmn passes the same three
+  # Anywhere else (a project's repo, a subfolder) mmn passes the same three
   # hooks with --settings; hooks given that way are added to the folder's own.
   # The commands name $MEMNYX_WORKSPACE rather than a path. At the root nothing
   # is added, so the hooks never fire twice.
@@ -140,7 +281,7 @@ _mmn_run() {
   # The check is a plain text match for "statusLine", on purpose: it can only err
   # towards no gauge, never towards replacing a status line it failed to parse.
   if [ -n "$_mmn_tgt" ]; then _mmn_dest="$_mmn_tgt"; else _mmn_dest=$(pwd -P); fi
-  _mmn_wsp=$(CDPATH= \cd -- "$_mmn_ws" >/dev/null 2>&1 && pwd -P)
+  _mmn_wsp=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$_mmn_ws" >/dev/null 2>&1 && pwd -P)
   _mmn_hooks= _mmn_gauge= _mmn_kept=
   if [ -n "$_mmn_wsp" ] && [ "$_mmn_dest" != "$_mmn_wsp" ] \
       && [ -f "$_mmn_wsp/.claude/hooks/memnyx/compaction.sh" ]; then

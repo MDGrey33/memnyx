@@ -14,7 +14,7 @@ Claude Code's built-in auto-memory directory (`~/.claude/projects/<slug>/memory/
 |---|---|---|
 | Scope | Inside the repo (`repo/.claude/memory/`) | Per-project user dir (`~/.claude/projects/<slug>/memory/`) |
 | Shared with collaborators | Yes — committed to git | No — local to this user |
-| Format | Curated long-form (`lessons-learned.md`, `project-context.md`, `workstreams/`) | Many small typed files (`feedback_*.md`, `user_*.md`, `project_*.md`, `reference_*.md`) + `MEMORY.md` index |
+| Format | Curated long-form (`lessons-learned.md`, `project-context.md`) | Many small typed files (`feedback_*.md`, `user_*.md`, `project_*.md`, `reference_*.md`) + `MEMORY.md` index |
 | Loading | Always loaded via project CLAUDE.md | Always loaded via the harness, with `MEMORY.md` as index |
 | Best for | Repo-level conventions, architecture, domain context | Personal preferences, behavioral feedback, identity that follows you across projects |
 

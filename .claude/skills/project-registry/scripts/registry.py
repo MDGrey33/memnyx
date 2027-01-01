@@ -78,9 +78,9 @@ def validate_project_dir_exists(slug: str) -> None:
     if not pdir.exists():
         die(
             f"project directory does not exist: {pdir}\n"
-            f"hint: run /setup-workspace add-project to scaffold it, "
-            f"or `mkdir {pdir}` for a fresh project, "
-            f"or `ln -s /path/to/real/repo {pdir}` to point at an existing one."
+            f"hint: for a fresh project, run `mkdir {pdir}` and then "
+            f"/setup-workspace add-project {slug}; for a repo that lives elsewhere, run "
+            f"/setup-workspace add-project {slug} --repo <path>"
         )
 
 

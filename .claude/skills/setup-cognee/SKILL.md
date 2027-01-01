@@ -127,11 +127,13 @@ LLM and embedding providers are independent — the LLM choice does NOT configur
 
 ## Step 3b: API key
 
-**macOS (default path): the key goes into the Keychain, never into a file.** Have the user store it themselves so it never transits the conversation or shell history — with `-w` and no value, `security` prompts interactively:
+**macOS (default path): the key goes into the Keychain, never into a file.** Have the user store it themselves so it never transits the conversation or shell history. They run this in their own terminal (zsh or bash) and paste the key when asked:
 
 ```bash
-security add-generic-password -U -a "$USER" -s claude-cognee-llm -w
+printf 'Paste the secret: '; read -rs T; echo; [ -n "$T" ] && printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" claude-cognee-llm "$T" | security -i; [ -n "$T" ] && [ "$(security find-generic-password -a "$USER" -s claude-cognee-llm -w)" = "$T" ] && echo "Saved, ${#T} characters" || echo "NOT saved"; unset T
 ```
+
+It must print `Saved`. A secret containing `"` or `\` won't save this way. Nor will one over about 1,000 characters: the terminal stops accepting it, so press Ctrl-C. After `NOT saved`, the previous key may be overwritten, so save it again. Don't use the prompt from `security add-generic-password … -w` with no value: it silently keeps only the first 128 characters, and some provider keys are longer.
 
 (`-U` makes the same command serve both first-time add and rotation.) Verify retrievability by exit code only — `security find-generic-password -s claude-cognee-llm -w >/dev/null` — never print the value. Items created by the `security` CLI are readable by it without a GUI prompt, so the launcher works headless.
 
@@ -298,7 +300,7 @@ Notes:
   Subsequent calls amortise.
 - If fastembed: first call also downloads ~1.2GB to ~/.cache/fastembed/.
 - To change config: edit .mcp.json, then /setup-cognee --refresh-setup.
-- To rotate the API key (macOS): `security add-generic-password -U -a "$USER" -s claude-cognee-llm -w`
+- To rotate the API key (macOS): ask Claude for the storing command in setup-cognee Step 3b, run it in your own terminal,
   then restart Claude Code. No file edits.
 ```
 
