@@ -69,8 +69,9 @@ and names the file it used as the baseline, or says that none was found.
 outside the repo under audit, or is in that repo's own `artifacts/` and you have confirmed that git
 ignores the path, the same safeguard as in the exception below. A script that runs this skill
 unattended, inside a fence, names the only folder the run can write to. Say in the report that the
-caller chose the folder. If the folder is inside the repo and fails that check, stop before auditing
-and tell the caller why, so it can name another folder.
+caller chose the folder, and if git could commit the report there, say that too. If the folder is
+inside the repo and fails that check, stop before auditing and tell the caller why, so it can name
+another folder.
 
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
@@ -94,10 +95,11 @@ the repo would commit, and a security report is the worst possible file to commi
 **When the project's repo is linked through `src`, ask git before every write.** This is only for a
 project whose code root is `<workspace>/projects/<slug>/src`, or is missing, by the definition in the
 guardrails (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and
-the code root is not in context). For any other project, and at workspace level, skip this check. A
-user may track such a project's notes in git. The answer also decides when the notes root is inside
-the repo under audit. Ask for each file you will write, as soon as you know
-its name. Create the output directory, then ask from inside it, with the bare file name:
+the code root is not in context). For any other project, at workspace level, and for a folder the
+caller named, which has its own rule above, skip this check. A user may track such a project's notes
+in git. The answer also decides when the notes root is inside the repo under audit. Ask for each
+file you will write, as soon as you know its name. Create the output directory, then ask from inside
+it, with the bare file name:
 
 ```bash
 LC_ALL=C env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_CEILING_DIRECTORIES git -C <folder> check-ignore -q -- <file name>
