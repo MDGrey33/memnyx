@@ -27,6 +27,10 @@ holds for a project whose link `src` leads to a folder with no CLAUDE.md either,
 a project's file or folder that cannot be read or written: it is named with the reason,
 and everything else goes on.
 
+The last line of the output names the projects where projects/<slug> is itself a link to a
+repo, if there are any, and the command that moves one to the other layout. It is
+information only.
+
 Bucket meanings:
     unchanged    workspace matches source
     update       workspace differs from source (locally edited or upstream changed)
@@ -355,6 +359,20 @@ def print_problems(problems: list[str]) -> None:
         print(f"! {problem}")
 
 
+def print_older_layout(
+    workspace: Path, code_roots: dict[str, Path], *, after_section: bool = False
+) -> None:
+    """The last line: the projects where projects/<slug> is itself a link to a repo. With
+    `after_section`, a blank line keeps it apart from the section printed before it."""
+    links = [slug for slug in code_roots if (workspace / "projects" / slug).is_symlink()]
+    older = [slug for slug in links if os.path.isdir(workspace / "projects" / slug)]
+    if older:
+        if after_section:
+            print()
+        print(f"Optional: projects still in the older layout: {', '.join(older)}. "
+              f"To move one, start with: /setup-workspace migrate-project <slug> --dry-run")
+
+
 def print_claude_md_memory_advisory(missing: list[Path]) -> None:
     if not missing:
         return
@@ -617,6 +635,8 @@ def main() -> None:
         print_unclear(unclear)
         print_problems(problems)
         print_claude_md_memory_advisory(missing_includes)
+        after_section = bool(missing_repos or unclear or problems or missing_includes)
+        print_older_layout(workspace, code_roots, after_section=after_section)
         return
 
     if args.apply_all:
@@ -679,6 +699,7 @@ def main() -> None:
             print(f"  · {display}")
     print_claude_md_memory_advisory(missing_includes)
     print()
+    print_older_layout(workspace, code_roots)
 
 
 if __name__ == "__main__":

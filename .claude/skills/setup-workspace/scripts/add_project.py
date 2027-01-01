@@ -142,6 +142,16 @@ def project_dir(slug: str) -> Path:
     return workspace() / "projects" / slug
 
 
+def stop_if_half_moved(slug: str) -> None:
+    """A killed migrate-project left these. New notes folders would be in the way of mending it."""
+    for name in (f".{slug}.new", f".{slug}.old"):
+        if os.path.lexists(workspace() / "projects" / name):
+            die(
+                f"a migrate-project run on '{slug}' was stopped, and left projects/{name}. "
+                f"Run it again first; it mends this:\n  /setup-workspace migrate-project {slug}"
+            )
+
+
 def validate_project_dir_exists(slug: str) -> None:
     """A link that leads nowhere passes: code_root has a better message for it."""
     pdir = project_dir(slug)
@@ -598,6 +608,7 @@ def main() -> None:
     _WORKSPACE = find_workspace()
 
     validate_slug(args.slug)
+    stop_if_half_moved(args.slug)
     try:
         if args.repo is None:
             layout = find_layout(args.slug, plain=args.plain)

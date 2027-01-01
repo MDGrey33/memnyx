@@ -40,7 +40,7 @@ Semantic memory (optional): markdown memory works with no extra setup. For seman
 
 | Skill | Trigger | Purpose |
 |-------|---------|---------|
-| `/setup-workspace` | Manual | (v2) Workspace lifecycle: `init` (first-time setup, deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [description] [--repo <path> \| --plain]` (scaffolds a project under `<workspace>/projects/<slug>/`, with `--repo` linked to a repo elsewhere, registers it — includes `CLAUDE.md`, memory files, and `docs/architecture.md` + `docs/conventions.md`), `sync` (re-copies skills/agents/hook scripts from source clone, flags conflicts before overwrite; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release). |
+| `/setup-workspace` | Manual | (v2) Workspace lifecycle: `init` (first-time setup, deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [description] [--repo <path> \| --plain]` (scaffolds a project under `<workspace>/projects/<slug>/`, with `--repo` linked to a repo elsewhere, registers it — includes `CLAUDE.md`, memory files, and `docs/architecture.md` + `docs/conventions.md`), `migrate-project <slug> [--dry-run]` (optional: moves a project's notes out of its repo, when `projects/<slug>` is itself a link to that repo), `sync` (re-copies skills/agents/hook scripts from source clone, flags conflicts before overwrite; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release). |
 | `/project-registry` | Auto (via `/setup-workspace`) or manual | (v2) Manage the workspace project registry — `add` / `remove` / `update` / `list`. Single mutation point; other skills read the index file directly. |
 | `/hello` | Manual | Start a new session — load context, check MCP health, recap last session |
 | `/bye` | Manual | End the session — summarize work, capture lessons, persist memory |
@@ -167,7 +167,7 @@ Every project has two roots:
 - **Notes root:** always `<workspace>/projects/<slug>`. Working state and skill outputs go here.
 - **Code root:** holds the project's `CLAUDE.md`, `.claude/` and the code. Committed knowledge lives here.
 
-They are the same folder for a project made in `projects/<slug>`; the notes are then gitignored. With `add-project <slug> --repo <path>`, the code root is the repo that the link `projects/<slug>/src` leads to, and the repo holds no notes. A `projects/<slug>` that is itself a link to a repo keeps working: both roots are that repo.
+They are the same folder for a project made in `projects/<slug>`; the notes are then gitignored. With `add-project <slug> --repo <path>`, the code root is the repo that the link `projects/<slug>/src` leads to, and the repo holds no notes. A `projects/<slug>` that is itself a link to a repo keeps working: both roots are that repo. `/setup-workspace migrate-project <slug>` moves such a project to the layout with `src`; that is optional, see [MIGRATION.md](MIGRATION.md#two-layouts-for-a-project-with-a-repo-elsewhere).
 
 ```text
 <notes root>/

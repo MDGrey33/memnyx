@@ -1,24 +1,25 @@
 ---
 name: setup-workspace
-description: Initialise a workspace, register projects under it, or sync upstream changes. Single entry point for workspace lifecycle.
+description: Initialise a workspace, register projects under it, move a linked project's notes out of its repo, or sync upstream changes. Single entry point for workspace lifecycle.
 user_invocable: true
 args: |
   Pick a mode based on user intent:
   - `init --workspace <path> [--source <path>] [--dry-run]` — first-time workspace setup. Run from inside the cloned boilerplate folder; pass `--workspace` to point at the target. `--source` defaults to cwd when cwd is a v2 boilerplate; pass it explicitly only when running from elsewhere. `--dry-run` previews what would be created/skipped without writing anything.
   - `add-project <slug> [description] [--repo <path> | --plain] [--dry-run]` — scaffold a project under `<workspace>/projects/<slug>/` and register it via `/project-registry add`. `--repo` is for a repo that lives elsewhere: the notes stay in the workspace. `--plain` says that the project has no repo elsewhere, although its folder has no `CLAUDE.md` and holds notes, or a link `src` to a folder without a `CLAUDE.md`. Run from the workspace root.
+  - `migrate-project <slug> [--dry-run]` — optional: move a project from the older layout, where `projects/<slug>` is itself a link to a repo and the notes lie in that repo, to the layout that `add-project --repo` makes. Run from the workspace root, with `--dry-run` first.
   - `sync` — pull upstream skill/agent updates from source. Diff-detects local changes and asks before overwriting.
 ---
 
 # /setup-workspace
 
-Owns workspace lifecycle: `init` (first-time setup), `add-project` (register a project), and `sync` (update from source).
+Owns workspace lifecycle: `init` (first-time setup), `add-project` (register a project), `migrate-project` (move a linked project's notes out of its repo), and `sync` (update from source).
 
 ## Model Selection
 
 See `.claude/skills/_shared/MODEL_SELECTION.md` (in your workspace) for full policy.
 
 - **Default model:** Sonnet — the sync plan review and the one-time legacy-`CLAUDE.md` split are judgment work
-- **Deterministic parts:** init, add-project, sync planning and apply, launcher generation — scripts, not LLM calls
+- **Deterministic parts:** init, add-project, migrate-project, sync planning and apply, launcher generation — scripts, not LLM calls
 - **Promote to Opus when:** never — no decision here is architectural
 - **Demote to Haiku when:** running `init` or `add-project` with confirmed paths — the scripts do the work and the agent only relays the summary
 
@@ -26,7 +27,7 @@ See `.claude/skills/_shared/MODEL_SELECTION.md` (in your workspace) for full pol
 
 - **Sibling layout.** The boilerplate source clone and the workspace live at sibling paths — for example, `~/src/memnyx/` and `~/workspace/`. Source must NOT live inside the workspace, and the workspace must NOT live inside the source. `init` refuses if the layout is wrong.
 - **Init runs once from the source clone.** After init, the user works from the workspace; the source clone stays around for `/setup-workspace sync` (upstream updates).
-- **Workspace = `cwd` for `add-project`, `sync`, and ongoing work.**
+- **Workspace = `cwd` for `add-project`, `migrate-project`, `sync`, and ongoing work.**
 - Per v2 design principles: skills, agents, identity, brag log, MCP server configs, and the project registry all live in the workspace.
 
 ## `init --workspace <path> [--source <path>]`
@@ -138,7 +139,7 @@ A project has a notes root and a code root, as defined in `<workspace>/.claude/d
   /setup-workspace add-project <slug> --repo /path/to/repo
   ```
   Recommend this over cloning a repo directly into `projects/<slug>`. The notes then stay out of the repo, and removing the clone does not remove them.
-- **`projects/<slug>` is itself a link to a repo, made earlier:** this keeps working, without `--repo`. Both roots are that repo, so the notes are in the repo, ignored by git. If the link was deleted, make it again with `ln -s <repo> <workspace>/projects/<slug>`, not with `--repo`, which would leave the old notes behind in the repo.
+- **`projects/<slug>` is itself a link to a repo, made earlier:** this keeps working, without `--repo`. To move the notes out of the repo, use `migrate-project`; that is optional. Both roots are that repo, so the notes are in the repo, ignored by git. If the link was deleted, make it again with `ln -s <repo> <workspace>/projects/<slug>`, not with `--repo`, which would leave the old notes behind in the repo.
 
 ### When the repo is missing
 
@@ -194,6 +195,71 @@ python3 .claude/skills/setup-workspace/scripts/add_project.py <slug> [descriptio
 
 The script handles validation, idempotent scaffolding, template substitution, and the registry call. Output goes to stdout in human-readable form.
 
+## `migrate-project <slug> [--dry-run]`
+
+Move one project from the older linked layout to the new one. This is optional: the older layout keeps working.
+
+- **Older layout:** `projects/<slug>` is itself a link to a repo. The notes lie in that repo, ignored by its git.
+- **New layout:** `projects/<slug>` is a real folder, the notes root. A link `src` in it leads to the repo, the code root.
+
+### When to use
+
+- The user wants the notes out of the repo, so that removing or re-cloning the repo does not remove them.
+- Not for a project that was made with `add-project --repo`: it is in the new layout already, and the command says so.
+- Never run it on your own initiative. The user decides, one project at a time.
+
+### Steps
+
+1. Ask the user to close all other sessions on the project. A session that is open without a marker cannot be detected. If this session is bound to the project, close it with `/bye` first, and run the command from a session that is not.
+2. Run with `--dry-run`. It makes all checks, writes nothing and prints where the backup would be and each move with both full paths. Show the user the list.
+3. When the user agrees, run it without `--dry-run`. It makes the backup, moves the notes and prints the same list as done.
+4. Tell the user where the backup is, and pass on the printed `diff -rq` command that compares it with the notes.
+5. Pass on what it says to do next: start sessions with `mmn <slug>` or from the workspace; and if the repo's `CLAUDE.md` says that the notes are at the project root, correct that line in the repo.
+
+### What it does
+
+It moves `artifacts/`, `workstreams/`, `sessions/`, `collected/` and `contributions/`, those that exist, with one rename each. The originals are what moves; before that, they are copied to a backup. Nothing else in the repo changes (not `.gitignore`, not `CLAUDE.md`), nor does the registry.
+
+While it works, `projects/` holds `.<slug>.new` and then `.<slug>.old`. Do not touch them by hand:
+
+- If a step fails or the user presses Ctrl-C, everything is put back, and the command says what failed.
+- If a run was killed, run the same command again. Until then `add-project <slug>` refuses. It finishes the clean-up if everything had been moved. Else it puts everything back and starts again. It says which it did.
+- If putting back fails too, or `projects/` is in a state that the command does not know, it moves nothing more and lists where each notes folder is now. Show the user that list, and let the user decide. Never delete, overwrite or merge a notes folder to get past this: a lost note cannot be brought back.
+
+### The backup
+
+After all checks and before the first move, the command copies the notes folders to `projects/.<slug>.backup-<date and time>` and compares the content of the copy with the notes. If the copy fails or differs, nothing is moved. A project without notes folders gets no backup.
+
+- The backup is as private as the notes. Never commit, share or upload it.
+- The user deletes it, when they no longer need it. No command changes or deletes a finished backup. Do not delete one on your own initiative. Each run that gets as far as moving makes a new one, so there can be several.
+- There is no option to go back. The user does that by hand, with the steps under "Go back by hand" in `MIGRATION.md`, in the source clone (its path is in `.claude/.source`). The backup lacks notes written after the move, so the notes folders themselves go back, not the backup.
+- The `diff -rq` command reports the link `src` as the only difference until the notes change. It follows links, so it also reports a link in the notes that leads nowhere.
+- `projects/.<slug>.unfinished-<date and time>` is a copy that a stopped run left, usually a killed one. It is no backup, and later runs do not use or remove it. The next complete run names it, so that the user can delete it.
+
+### What it refuses
+
+It lists all reasons that apply in one run, and changes nothing. Pass them on as printed. It stops when:
+
+- `projects/<slug>` is not there or is not a link, or the link leads nowhere or to something that is not a folder.
+- The repo has no `CLAUDE.md`. Run `add-project <slug>` first.
+- There is a marker in the project's `sessions/active/`. It looks again after the backup, just before the move, and also stops if a notes folder was made meanwhile. Close that session with `/bye`, or remove the marker if the session is long gone. No option skips this. Ask the user before removing a marker.
+- The repo's git tracks a file in a notes folder, also if git spells a part of the path in another letter case or Unicode form than the disk. Stop tracking the files first, on a branch (the message has the `git rm -r --cached` command; add an ignore rule); they stay on disk. Then stay on that branch until the notes have moved: switching branches or pulling in the repo before that can delete or overwrite them, as git treats them as its own on one side and as ignored on the other. The command never runs these git commands itself.
+- Git cannot say whether it tracks such files. A repo folder that is in no git repository is fine.
+- A notes folder is itself a link, or holds a relative link that leads out of it, which would break.
+- A notes folder holds a named pipe, a socket or a device: it cannot be copied for the backup.
+- The repo, or a notes folder in it, is on another disk than the workspace's `projects/`.
+- Another entry in `projects/` leads to the same repo: its notes would disappear.
+- The repo is the workspace itself: sessions of the workspace keep their notes there, and would no longer find them.
+- Another `migrate-project` is running in this workspace.
+
+An absolute link does not stop it. After the move it lists each link in the notes and in `projects/` that worked before and no longer does: pass the list on, for the user to correct. It does not look for links elsewhere that lead into the notes, such as one in the repo's `docs/`.
+
+### Implementation
+
+```
+python3 .claude/skills/setup-workspace/scripts/migrate_project.py <slug> [--dry-run]
+```
+
 ## `sync`
 
 Update upstream-owned content in the workspace from the source clone, and surface any new starter files (memory entries, identity templates, etc.) that have been added to Memnyx since init. Conservative — detects local changes and asks for consent before overwriting.
@@ -216,6 +282,8 @@ Walks three surfaces and reports them in separate sections:
 3. **CLAUDE.md layers** (reconciled only on `--apply-all`) — the base `CLAUDE.md` is regenerated from its template and the `CLAUDE.fork.md` overlay from the fork's overlay source (repo-root `<source>/CLAUDE.fork.md` preferred, bootstrap stub as fallback); both are upstream-/fork-owned. `CLAUDE.local.md` is seeded only if missing and never overwritten (user-owned). Two guards hold all three layers: if the source's git origin can't be classified (canonical vs fork), or the base is a legacy monolith lacking the `## Layered overlays` marker, the layers are left untouched.
 4. **Compaction-safeguard hooks in `settings.json`** (applied only on `--apply-all`; the report lists the planned changes) — the same narrow wiring as init: Memnyx-owned hook entries added and their duplicates removed, `statusLine` only if no scope has one, nothing else touched. This is how a workspace set up before the safeguard gets it.
 5. **Permissions in `settings.json`** (applied only on `--apply-all`; the report lists every entry it would add) — allow entries new in this release are added, retired ones found in the workspace are reported with the reason and never removed (see *Behavior*).
+
+The output ends with one line that names the registered projects still in the older layout, where `projects/<slug>` is itself a link to a repo, and the `migrate-project` command. With no such project there is no line. It is information only: pass it on, and leave the decision to the user.
 
 Only `new` starters are actionable. When a starter `feedback_*.md` lands under `.claude/memory/`, sync emits a hint reminding the user that the matching index line in `MEMORY.md` was not added automatically (because the user's `MEMORY.md` is itself a starter that's diverged).
 

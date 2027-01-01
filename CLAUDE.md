@@ -56,7 +56,7 @@ Run `/setup-workspace init --workspace <path>` to initialise a workspace (see RE
 
 | Skill | Purpose |
 |-------|---------|
-| `/setup-workspace` | (v2) Workspace lifecycle — `init` (first-time setup: deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [--repo <path> \| --plain]` (scaffolds + registers a project; `--repo` links a repo that lives elsewhere), `sync` (re-copies skills/agents/hook scripts from source, flags conflicts; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release) |
+| `/setup-workspace` | (v2) Workspace lifecycle — `init` (first-time setup: deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [--repo <path> \| --plain]` (scaffolds + registers a project; `--repo` links a repo that lives elsewhere), `migrate-project <slug> [--dry-run]` (optional: moves a project's notes out of its repo, when `projects/<slug>` is itself a link to that repo), `sync` (re-copies skills/agents/hook scripts from source, flags conflicts; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release) |
 | `/project-registry` | (v2) Manage the workspace project registry — `add` / `remove` / `update` / `list`. Single mutation point; other skills read the index directly. |
 | `/hello` | Start a new session — loads context, checks MCP health, recaps last session |
 | `/bye` | End the session — summarize work, capture lessons, persist memory |

@@ -547,3 +547,95 @@ def test_trouble_in_the_workspace_itself_is_not_a_projects(ws):
         result = run_script(ws.parent, SYNC_REL, "--apply-all")
     assert result.returncode != 0
     assert "me/team.md" in result.stderr
+
+
+# --- The line about the older layout ---------------------------------------
+
+OLDER_LINE = (
+    "Optional: projects still in the older layout: {}. "
+    "To move one, start with: /setup-workspace migrate-project <slug> --dry-run"
+)
+# Runs sync.py with the line left out.
+WITHOUT_LINE = """
+import sys
+sys.argv = sys.argv[1:]
+sys.path.insert(0, sys.argv[0].rpartition("/")[0])
+import sync
+sync.print_older_layout = lambda *_, **__: None
+sync.main()
+"""
+
+
+def many_projects(ws: Path, tmp_path: Path) -> None:
+    """Registers a project of each kind. Only `web` and `app` are in the older layout."""
+    projects = ws / "projects"
+    projects.mkdir(exist_ok=True)
+    make_notes(make_repo(tmp_path / "my code/web"))
+    (projects / "web").symlink_to(tmp_path / "my code/web")
+    make_repo(tmp_path / "my code/app", "# No include\n")
+    (projects / "app").symlink_to(os.path.relpath(tmp_path / "my code/app", projects))
+    make_notes(projects / "moved", make_repo(tmp_path / "my code/moved"))
+    make_repo(projects / "plain")
+    make_notes(make_repo(projects / "plain-src"), tmp_path / "my code/web")
+    make_notes(projects / "notes-only")
+    make_notes(projects / "dead-src", tmp_path / "gone")
+    (projects / "dead").symlink_to(tmp_path / "gone")
+    (projects / "loop").symlink_to("loop")
+    (projects / "file").symlink_to(tmp_path / "my code/web/main.py")
+    register(ws, "web", "moved", "plain", "plain-src", "notes-only", "dead-src", "dead", "loop",
+             "ghost", "app")
+    # What a move or a backup leaves, and a link that is no registered project.
+    (projects / ".moved.old").symlink_to(tmp_path / "my code/moved")
+    make_notes(projects / ".app.new", tmp_path / "my code/app")
+    make_notes(projects / ".moved.backup-20260101-120000")
+    make_notes(projects / ".app.unfinished-20260101-120000")
+    (projects / "shared").symlink_to(tmp_path / "my code")
+
+
+@pytest.mark.parametrize("mode", [*MODES, ("--apply", "projects/web/.claude/settings.json")])
+def test_last_line_names_the_projects_in_the_older_layout(ws, tmp_path, mode):
+    """And nothing else differs from a sync without the line: output, exit code, files."""
+    many_projects(ws, tmp_path)
+    outer = ws.parent
+    shutil.copytree(outer, tmp_path / "as it was", symlinks=True)
+
+    def held() -> dict:
+        return {path: what for root in (outer, tmp_path / "my code")
+                for path, (_, _, what) in snapshot(root).items()}
+
+    code_before = tmp_path / "code as it was"
+    shutil.copytree(tmp_path / "my code", code_before, symlinks=True)
+    with_line = run_script(outer, SYNC_REL, *mode)
+    files_with = held()
+
+    for now, was in ((outer, tmp_path / "as it was"), (tmp_path / "my code", code_before)):
+        shutil.rmtree(now)
+        was.rename(now)
+    without = subprocess.run(
+        [sys.executable, "-c", WITHOUT_LINE, str(outer / "src" / SYNC_REL),
+         "--workspace", str(ws), "--source", str(outer / "src"), *mode],
+        capture_output=True, text=True,
+        env={**BASE_ENV, "HOME": str(outer / "home"), "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    assert "repo missing" in without.stdout and "Hint:" in without.stdout
+    # a blank line keeps it apart, if there is none yet
+    gap = "" if without.stdout.endswith("\n\n") else "\n"
+    assert with_line.stdout == without.stdout + gap + OLDER_LINE.format("app, web") + "\n"
+    assert (with_line.returncode, with_line.stderr) == (without.returncode, without.stderr) == (0, "")
+    assert files_with == held()
+
+
+def test_last_line_after_a_plan_with_nothing_to_report(ws, tmp_path):
+    linked(ws, tmp_path)
+    register(ws, "app")
+    assert sync(ws).endswith("\n\n" + OLDER_LINE.format("app") + "\n")
+    assert not sync(ws).endswith("\n\n\n" + OLDER_LINE.format("app") + "\n")
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_no_line_without_a_project_in_the_older_layout(ws, tmp_path, mode):
+    many_projects(ws, tmp_path)
+    register(ws, "moved", "plain", "plain-src", "notes-only", "dead-src", "dead", "loop",
+             "file", "ghost")
+    out = sync(ws, *mode)
+    assert "migrate-project" not in out and "older layout" not in out

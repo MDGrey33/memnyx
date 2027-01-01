@@ -30,7 +30,7 @@ This skill owns `<workspace>/.claude/projects-index.json`. Other skills read the
 
 The project's path is **derived** by convention: `<workspace>/projects/<slug>/`. It's not stored in the registry. This path is the project's notes root. Its code root is the same folder, unless the repo is linked (both terms are defined in `<workspace>/.claude/docs/agent-guardrails.md`).
 
-For a repo that lives elsewhere, use `/setup-workspace add-project <slug> --repo <path>`. It keeps the notes in `projects/<slug>/`, makes the link `projects/<slug>/src` to the repo, and registers the project. This is better than cloning a repo directly into `projects/<slug>`: the repo then holds no notes. A `projects/<slug>` that was itself made a link to a repo earlier keeps working; both roots are then that repo.
+For a repo that lives elsewhere, use `/setup-workspace add-project <slug> --repo <path>`. It keeps the notes in `projects/<slug>/`, makes the link `projects/<slug>/src` to the repo, and registers the project. This is better than cloning a repo directly into `projects/<slug>`: the repo then holds no notes. A `projects/<slug>` that was itself made a link to a repo earlier keeps working; both roots are then that repo. `/setup-workspace migrate-project <slug>` can move its notes out of the repo.
 
 `mmn <slug>` starts Claude in the code root. A project whose repo is missing stays registered; `add-project`, `sync` and `mmn <slug>` say that it is missing and how to repair it. If a folder with notes and no `CLAUDE.md` has no repo elsewhere, `/setup-workspace add-project <slug> --plain` sets it up. Details are in `/setup-workspace`.
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Shared helpers for the setup-workspace scripts (init.py, add_project.py, sync.py,
-launcher.py).
+"""Shared helpers for the setup-workspace scripts (init.py, add_project.py,
+migrate_project.py, sync.py, launcher.py).
 
 Kept deliberately small: the marker-path constants, the error-exit helper, the
 workspace/boilerplate detectors, a single workspace resolver whose strictness
 is parameterised (init may target a workspace that does not exist yet; sync and
-launcher require an already-initialised one), and the rule for where a project's
-repo is, with the advice to give when it is missing.
+launcher require an already-initialised one), the rule for where a project's
+repo is, with the advice to give when it is missing, and a clean environment for git.
 """
 
 from __future__ import annotations
@@ -198,6 +198,14 @@ def code_root(project: Path) -> Path:
             kind=MissingRepo.NOTES_ONLY,
         )
     return project
+
+
+def git_env() -> dict[str, str]:
+    """The environment for asking git about a folder. Without the caller's GIT_ variables
+    (GIT_DIR and others), which can make git answer for another repo. In English, as callers
+    read the messages, and with no lock taken only to look."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    return {**env, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"}
 
 
 # --- CLAUDE.md layering (base / fork overlay / local overlay) --------------
