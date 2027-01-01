@@ -26,7 +26,7 @@ Detect what's available on this machine:
 - **uvx** — run `uvx --version`. If missing, `uv` needs to be installed first. Search the web for current uv installation instructions for the user's detected OS/platform.
 - **AWS CLI** — run `aws --version`. Used for creating/verifying the profile in Step 2. If missing, search the web for current AWS CLI v2 installation instructions for the user's platform.
 - **Resolve the absolute path to uvx** — run `which uvx`. The MCP config requires a fully expanded absolute path (e.g., `/Users/username/.local/bin/uvx`). Do not use `~`, `$HOME`, or relative paths — Claude Code does not expand them.
-- **Whether `.mcp.json` already exists** in the project root (and whether it already has an `aws-mcp` entry — note if it still points at the deprecated `awslabs.aws-api-mcp-server`).
+- **Whether `.mcp.json` already exists** in the project root of this session (the workspace, or the project's code root), and whether it already has an `aws-mcp` entry — note if it still points at the deprecated `awslabs.aws-api-mcp-server`.
 - **Whether a new *major* of the proxy has shipped** — read `info.version` from `https://pypi.org/pypi/mcp-proxy-for-aws/json` and compare its major against the pinned range in Step 4. This exists because Step 4 asserts internals of 1.x and says a major bump must force re-verification; without this check that instruction has no trigger and would never fire.
 
   Only a **major** is worth reporting. The pin is a range, not a fixed version, so new 1.x releases are already picked up automatically — announcing them would be noise on every release. If a 2.x exists, tell the user plainly and leave it to them:
@@ -139,7 +139,7 @@ Always pass `--metadata AWS_REGION=<resource-region>` explicitly, even when it l
 
 ## Step 4: Write `.mcp.json` Entry
 
-Merge the following entry into `.mcp.json` in the project root, using the actual values from earlier steps:
+Merge the following entry into `.mcp.json` in the project root of this session (the workspace, or the project's code root), using the actual values from earlier steps:
 
 ```json
 {
@@ -189,7 +189,7 @@ Example (EU: Frankfurt endpoint, London resources, read-only profile):
 
 ## Step 5: Ensure `.mcp.json` in `.gitignore`
 
-Check `.gitignore` for `.mcp.json`. If not already listed, add it. The file is machine-specific and may contain secrets from other server configs.
+Check `.gitignore` in the same folder for `.mcp.json`. If not already listed, add it. The file is machine-specific and may contain secrets from other server configs.
 
 ## Step 6: Verify (pre-restart)
 

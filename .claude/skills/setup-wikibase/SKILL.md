@@ -157,7 +157,7 @@ A reference implementation lives at: see the project that contributed this skill
 
 ## Step 8: Update Project Memory
 
-Add to `.claude/memory/MEMORY.md`:
+Add to `<code root>/.claude/memory/MEMORY.md` (code root: see `<workspace>/.claude/docs/agent-guardrails.md`), or to `<workspace>/.claude/memory/MEMORY.md` when no project is active. If the code root is missing, or is a `src` link to a folder without a `CLAUDE.md`, write nothing there: give the user the text and say why.
 - Wikibase URL + SPARQL endpoint
 - Location of `property-map.yaml` and `item-map.yaml`
 - The `make_index_page.py` invocation to refresh the index after data changes

@@ -17,6 +17,8 @@ This SKILL.md is the operating instruction; a separate design spec holds the rat
 
 ## Entry points
 
+**Which folder.** `CLAUDE.md`, `README`, `.gitignore` and every `.claude/` path in this skill are in the repo being documented. For a registered project that is its code root, as defined in the guardrails (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and the code root is not in context). If the code root is missing, say so and stop: run `(cd <workspace> && python3 .claude/skills/setup-workspace/scripts/add_project.py <slug> --dry-run)`, always with `--dry-run`, and pass on the repair lines as printed, the one about `--plain` included. **If the code root is `<workspace>/projects/<slug>/src` and there is no `CLAUDE.md` in it**, the link may not lead to the project's repo: run the same command, pass on the two choices it prints, and stop until the user has settled it. Only the hazards file goes to the notes root.
+
 One shared engine, three ways in. The mode is **inferred from doc state, then confirmed with the user** — never assumed silently.
 
 - **`/scribe` (no flag) — detect and route.** Scan the repo's doc state (`CLAUDE.md`, `.claude/docs/*`, `README`, `.claude/memory/*`). Absent or sparse → propose documenting from scratch. Present → propose an update. **Hybrid is the common real case** — prose docs (`CLAUDE.md`, `README`) already exist but the structured set (`.claude/docs/*`, memory) is absent. Don't force scratch-xor-update: create the missing structure (the *Standalone* path) and fill it, while treating the existing prose as category-3 to be carried-not-clobbered. Confirm the inferred mode before doing work.
@@ -72,7 +74,7 @@ Where category-2 claims get confirmed and the fast pass's TODOs get filled. It i
 
 ## Hazards artifact
 
-The deep pass's inferred / uncertain bucket. **Workspace artifacts, gitignored:** `<scope>/artifacts/scribe/<service>-hazards-<date>.md` (scope resolved from the session marker, never cwd). Never the service repo — uncertain content reaches a shared repo only by an explicit human act. Shared with the team by hand only; no automatic promotion path.
+The deep pass's inferred / uncertain bucket. **It goes to the notes root, by full path:** `<notes root>/artifacts/scribe/<service>-hazards-<date>.md`. Take the notes root from the session marker, never cwd: `<workspace>` if its `project_slug` is `workspace`, else `<workspace>/projects/<project_slug>`. When the notes root is inside the documented repo, add the ignore rules (see *Standalone*) before you write the file. Never commit it to the service repo — uncertain content reaches a shared repo only by an explicit human act. Shared with the team by hand only; no automatic promotion path.
 
 - **Emit only when non-empty.** If the deep pass confirmed everything cleanly, write a one-line "no open questions" note in the run summary, not a file.
 - **What goes in:** claims an explorer couldn't ground; contradictions between code and existing docs that can't be resolved from code alone (the signature-mismatch case above); dark corners that need an author or a running system to confirm. Each item names *what would resolve it* — "verify with the team", "confirm at runtime", "ask the original author".
@@ -106,15 +108,15 @@ The fast pass can populate the category-1 portions of every surface (stack, stru
 
 This skill **does not depend on `setup-workspace add-project` having run — and must not delegate to it.** `add-project` is workspace-coupled: it scaffolds per-engineer working dirs and registers the project in the workspace registry, both wrong for documenting an arbitrary service repo. On an unregistered repo you create the **complete committed `.claude` layer yourself**, then fill the docs. A doc set without the rest is half a layer.
 
-The full set to ensure exists (create if absent, never clobber an existing file):
+The full set to ensure exists in the repo being documented (the code root of a registered project; create if absent, never clobber an existing file):
 
 - **`.claude/docs/*`** — the reference docs, filled with verified facts, plus `index.md`.
 - **`.claude/memory/`** — `project-context.md` (filled); `MEMORY.md` and `lessons-learned.md` as **header-only stubs**, so the memory system has somewhere to write.
 - **`.claude/settings.json`** — `{}` if absent. Project-level allowlists evolve here; per agent-guardrails, sub-agent allowlists must be project-level.
 - **`CLAUDE.md`** — the `@`-include to `project-context.md` (only if no `CLAUDE.md` exists).
-- **`.gitignore` — the load-bearing safety step.** Append the per-engineer-state patterns (`workstreams/`, `sessions/`, `collected/`, `artifacts/`, `contributions/`) so a future engineer's working state can never be committed to the shared repo. Skipping this is not cosmetic — it turns the layer into a leak trap.
+- **`.gitignore` — the load-bearing safety step.** Append the per-engineer-state patterns (`workstreams/`, `sessions/`, `collected/`, `artifacts/`, `contributions/`) so a future engineer's working state can never be committed to the shared repo. Do this for every repo you document, also when the project's notes are kept elsewhere: `add-project --repo` writes no ignore rules. Skipping this is not cosmetic — it turns the layer into a leak trap.
 
-Do **not** create the working dirs (`sessions/`, `workstreams/`) themselves — gitignoring them suffices; empty dirs don't commit. Seed fresh stubs with their scaffolding-comment guidance. These stub definitions (memory headers, `{}`, the gitignore patterns) match what `add-project` writes — trivial and stable, but if the boilerplate changes them materially, update both.
+Do **not** create the working dirs (`sessions/`, `workstreams/`) themselves — gitignoring them suffices; empty dirs don't commit. Seed fresh stubs with their scaffolding-comment guidance. These stub definitions (memory headers, `{}`, the gitignore patterns) match what `add-project` writes for a project without `--repo` — trivial and stable, but if the boilerplate changes them materially, update both.
 
 ## OKF alignment
 

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Shared helpers for the setup-workspace scripts (init.py, sync.py, launcher.py).
+"""Shared helpers for the setup-workspace scripts (init.py, add_project.py,
+migrate_project.py, sync.py, launcher.py).
 
 Kept deliberately small: the marker-path constants, the error-exit helper, the
-workspace/boilerplate detectors, and a single workspace resolver whose strictness
+workspace/boilerplate detectors, a single workspace resolver whose strictness
 is parameterised (init may target a workspace that does not exist yet; sync and
-launcher require an already-initialised one).
+launcher require an already-initialised one), the rule for where a project's
+repo is, with the advice to give when it is missing, and a clean environment for git.
 """
 
 from __future__ import annotations
 
+import enum
 import functools
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,6 +60,152 @@ def resolve_workspace(workspace_arg: str, *, require_workspace: bool = True) -> 
     if not is_v2_workspace(p):
         die(f"{p} is not a v2 workspace (missing {WORKSPACE_MARKER_REL}). Run /setup-workspace init first.")
     return p
+
+
+# --- Where a project's repo is ----------------------------------------------
+
+# The link inside projects/<slug> that leads to a repo living elsewhere.
+PROJECT_SRC_LINK = "src"
+
+# Working-notes folders. A real project folder (not a link to a repo) that has any
+# of these but no CLAUDE.md, .git or .claude holds only the notes; its repo lives
+# elsewhere.
+PROJECT_NOTES_DIRS = ("artifacts", "workstreams", "sessions", "collected", "contributions")
+
+# What makes a folder a project of its own, so that it cannot be the notes folder
+# of a repo elsewhere. (.git is a file in a worktree or submodule.)
+OWN_PROJECT_MARKERS = ("CLAUDE.md", ".claude", ".git")
+
+
+class MissingRepo(enum.Enum):
+    """The ways a project's repo can be missing."""
+
+    PROJECT_LINK = "project-link"  # projects/<slug> is itself a link that leads nowhere
+    SRC_LINK = "src-link"  # no CLAUDE.md, and its src link leads nowhere
+    NOTES_ONLY = "notes-only"  # notes, nothing of a project's own, no link to a repo
+
+
+class RepoMissingError(Exception):
+    """A project's repo is not on this computer. The message names the project's path
+    and says why; `kind` says the same for code, and `advice()` says what the user can
+    do about it. Not an OSError, so that a handler for ordinary file errors does not
+    swallow it. The launcher has a copy of these texts: see code_root()."""
+
+    def __init__(self, message: str, *, project: Path, kind: MissingRepo) -> None:
+        super().__init__(message)
+        self.project = project
+        self.kind = kind
+
+    def advice(self) -> str:
+        """How to repair it, one sentence a line, with no script's own prefix. The
+        launcher is a shell script and needs its own copy, so keep these plain."""
+        add_project = f"/setup-workspace add-project {self.project.name}"
+        if self.kind is MissingRepo.PROJECT_LINK:
+            # add-project refuses a project that is a link, so do not send anyone there.
+            return (
+                f"The link points to {link_target(self.project)}\n"
+                f"Put the repo back at that place, or point the link at the repo's new place."
+            )
+        clone = f"Clone the repo and run: {add_project} --repo <path>"
+        src = self.project / PROJECT_SRC_LINK
+        # add-project refuses --repo while any of these is there.
+        in_the_way = own_project_markers(self.project)
+        if self.kind is MissingRepo.NOTES_ONLY and os.path.lexists(src):
+            in_the_way.append(src)  # not a link to a repo, and --repo does not replace it
+        move_away = [f"Before that, move away what is now at {path}" for path in in_the_way]
+        if self.kind is MissingRepo.SRC_LINK:
+            lines = [f"The {PROJECT_SRC_LINK} link points to {link_target(src)}", clone, *move_away]
+            if in_the_way:  # it may be a plain project with a src link of its own
+                lines.append(
+                    f"If the project has no repo elsewhere, repair the {PROJECT_SRC_LINK} link "
+                    f"or remove it"
+                )
+            return "\n".join(lines)
+        lines = [clone, *move_away]
+        lines.append(f"If the project has no repo elsewhere, run: {add_project} --plain")
+        return "\n".join(lines)
+
+
+def own_project_markers(project: Path) -> list[Path]:
+    """What is in the folder of OWN_PROJECT_MARKERS, links that lead nowhere included."""
+    return [project / name for name in OWN_PROJECT_MARKERS if os.path.lexists(project / name)]
+
+
+def link_target(link: Path) -> str:
+    """Where a link points, as an absolute path. The place need not exist."""
+    return os.path.join(os.path.abspath(link.parent), os.readlink(link))
+
+
+def is_within(path: str, folder: Path) -> bool:
+    """Whether `path`, a real path, is `folder` or inside it. Compares the folders
+    themselves, not their names: a file system may ignore letter case."""
+    return any(os.path.samefile(p, folder) for p in (path, *Path(path).parents))
+
+
+def code_root(project: Path) -> Path:
+    """The folder holding a project's CLAUDE.md, .claude/ and code. `project` is the
+    path of projects/<slug>. Raises RepoMissingError if the repo is missing, so that
+    a missing repo cannot be used as a path by mistake. In this order:
+
+    0. `project` is itself a link: `project`, whatever the repo behind it holds;
+       missing if the link leads nowhere (dangling, or a loop).
+    1. It has a CLAUDE.md of its own: `project`, wherever `src` leads. A notes folder
+       never has one, as that is in the repo; a plain project may link `src` to a
+       shared folder, where nothing may be written.
+    2. `src` is a link to a folder outside the project: `project/src`.
+    3. `src` is a link that leads nowhere (dangling, or a loop): missing.
+    4. A notes folder is there, and no .git (a folder or a file) or .claude: missing
+       (the `src` link was not made yet on this computer).
+    5. Anything else, including a path that does not exist: `project` itself.
+
+    A `src` link to a file, to the project itself or to a folder inside it falls
+    through to 4 and 5. "Outside" compares real locations, since a folder above the
+    project may be a link; the answer is still built from the argument. Only looks.
+    Uses os.path because Path.resolve() raises on a link loop in some Python
+    versions.
+
+    The `mmn` launcher cannot call this, so _mmn_code_root in templates/memnyx.sh.tmpl
+    is a copy of this rule and of the texts of RepoMissingError. Change both together;
+    test_code_root_copies.py runs both on the same cases."""
+    if os.path.islink(project):
+        if not os.path.exists(project):
+            raise RepoMissingError(
+                f"the repo of {project} is missing: the project folder is a link that "
+                f"leads nowhere, or to a place that cannot be opened",
+                project=project,
+                kind=MissingRepo.PROJECT_LINK,
+            )
+        return project
+    if os.path.exists(project / "CLAUDE.md"):
+        return project
+    src = project / PROJECT_SRC_LINK
+    if os.path.islink(src):
+        if not os.path.exists(src):
+            raise RepoMissingError(
+                f"the repo of {project} is missing: its {PROJECT_SRC_LINK} link "
+                f"leads nowhere, or to a place that cannot be opened",
+                project=project,
+                kind=MissingRepo.SRC_LINK,
+            )
+        if os.path.isdir(src) and not is_within(os.path.realpath(src), project):
+            return src
+    has_notes = any(os.path.isdir(project / name) for name in PROJECT_NOTES_DIRS)
+    if has_notes and not any(os.path.lexists(project / name) for name in (".git", ".claude")):
+        raise RepoMissingError(
+            f"the repo of {project} is missing: it holds notes but no CLAUDE.md, "
+            f"and no {PROJECT_SRC_LINK} link to a repo elsewhere",
+            project=project,
+            kind=MissingRepo.NOTES_ONLY,
+        )
+    return project
+
+
+def git_env() -> dict[str, str]:
+    """The environment for asking git about a folder. Without the caller's GIT_ variables
+    (GIT_DIR and others), which can make git answer for another repo. In English, as callers
+    read the messages, and with no lock taken only to look."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    return {**env, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"}
 
 
 # --- CLAUDE.md layering (base / fork overlay / local overlay) --------------
@@ -112,10 +262,11 @@ def layer_symlink_refusal(dst: Path) -> str | None:
     """The refusal reason if dst is a symlink, else None. A layer write must never
     follow a symlink out of the workspace and clobber an external target; callers
     consult this BEFORE any existence check or write, because Path.exists() is False
-    for a dangling symlink. Returns the bare reason — init and sync wrap it in their
+    for a dangling symlink. realpath, as Path.resolve() raises on a link loop in some
+    Python versions. Returns the bare reason — init and sync wrap it in their
     own skipped/actions phrasing — so the is_symlink rule lives in one place."""
     if dst.is_symlink():
-        return f"{dst.name} is a symlink to {dst.resolve()}; remove the symlink and re-run"
+        return f"{dst.name} is a symlink to {os.path.realpath(dst)}; remove the symlink and re-run"
     return None
 
 

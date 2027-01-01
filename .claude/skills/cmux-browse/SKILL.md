@@ -168,7 +168,7 @@ B click <submit-ref>            # or `find`, or eval-click by button text
 B wait --url-contains <text>    # or --text / --load-state complete; don't read the page mid-transition
 B get-url                       # success pages usually change URL (e.g. .../success, /thanks, &apply→gone)
 B eval '(()=>{let t=document.body.innerText;let m=t.match(/thank you|submitted|required|invalid/i);return m?m[0]:"none"})()'
-B screenshot --out <scope>/artifacts/<workstream-or-cmux-browse>/<site>-<YYYY-MM-DD>-confirmation.png
+B screenshot --out <notes root>/artifacts/<workstream-or-cmux-browse>/<site>-<YYYY-MM-DD>-confirmation.png
 ```
 A submission is "done" ONLY on a real confirmation page/screenshot. If it shows "required"/error,
 scan for the specific message (`B eval` over short text nodes — exclude any JobPosting JSON-LD

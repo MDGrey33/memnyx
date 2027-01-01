@@ -69,7 +69,7 @@ Finance-controller **never edits skill files or CLAUDE.md directly**. It observe
 
 ### Stage 5 — Log
 
-Append one line per applied recommendation to `.claude/memory/finance-controller-log.md` with the date, ID, target, estimated impact, and the approver.
+Append one line per applied recommendation to `<workspace>/.claude/memory/finance-controller-log.md` with the date, ID, target, estimated impact, and the approver. Use the full path: cwd may be a project's repo.
 
 ## Thresholds (summary — full table in `references/thresholds.md`)
 

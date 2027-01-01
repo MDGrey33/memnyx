@@ -46,14 +46,15 @@ verification instead of resolving it yourself.
 Do this before anything else; several later steps depend on it.
 
 Walk up from this skill's base directory looking for a workspace marker at
-`<workspace>/.claude/.workspace`. If it exists, find this session's marker to get the scope: the
+`<workspace>/.claude/.workspace`. If it exists, find this session's marker to get the notes root: the
 one `/hello` wrote or adopted in this session. Look it up by the marker id `/hello` logged, recalled
 from context, as `/bye` does: `<workspace>/sessions/active/<id>.md`, then
 `<workspace>/projects/*/sessions/active/<id>.md`. Read its frontmatter with `grep` or `sed`, not the
 Read tool, because opening a file under `projects/<slug>/` with the Read tool loads that project's
-`CLAUDE.md` and memory. Resolve the scope only when exactly one file matches, and take
-`project_slug` from its frontmatter: a value of `workspace` means workspace scope; anything else
-means `<workspace>/projects/<slug>/`. Output then goes to `<scope>/artifacts/code-auditor/`.
+`CLAUDE.md` and memory. Resolve it only when exactly one file matches, and take
+`project_slug` from its frontmatter: a value of `workspace` means workspace scope, where the notes
+root is `<workspace>`; anything else means `<workspace>/projects/<slug>`. Output then goes to
+`<notes root>/artifacts/code-auditor/`. Always use the full path: cwd may be the repo under audit.
 
 **No match, or more than one, means workspace scope.** A session that never ran `/hello`, or that
 no longer holds its marker id, has no match however many markers are on disk. Never take the first
@@ -81,6 +82,38 @@ than as an error.
 project directory, artifacts land in its own `artifacts/`. Confirm that path is actually ignored
 before writing, and fall back to workspace scope if it is not — the rule forbids writing anything
 the repo would commit, and a security report is the worst possible file to commit by accident.)*
+
+**When the project's repo is linked through `src`, ask git before every write.** This is only for a
+project whose code root is `<workspace>/projects/<slug>/src`, or is missing, by the definition in the
+guardrails (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and
+the code root is not in context). For any other project, and at workspace level, skip this check. A
+user may track such a project's notes in git. The answer also decides when the notes root is inside
+the repo under audit. Ask for each file you will write, as soon as you know
+its name. Create the output directory, then ask from inside it, with the bare file name:
+
+```bash
+LC_ALL=C env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_CEILING_DIRECTORIES git -C <folder> check-ignore -q -- <file name>
+```
+
+- Exit 0: ignored. Write there.
+- Exit 128 and a message that starts with `fatal: not a git repository (or any`: no repository holds
+  the folder. Write there.
+- Exit 1: not ignored, or already tracked. Do not write there, even if the folder already holds
+  tracked files.
+- Anything else: git could not tell. Do not write there. The same goes for a folder that cannot be
+  created.
+
+Keep the command as it is. A git hook sets the first three variables, and they point git at another
+repository. The fourth can keep git from finding the repository that holds the folder. `--no-index` hides a tracked file, and `-v` changes the exit code.
+
+When this check says no, fall back to workspace scope and ask the same question for
+`<workspace>/artifacts/code-auditor/`. If the answer is no there too, use the per-user directory
+above. Keep all files of the run together in the folder you end up with, but still look for an
+earlier plan or loop file in the folders you passed over, and in the per-user directory. In the
+report, name each folder you passed over and the fix: add the line `artifacts/code-auditor/` at the
+end of the `.gitignore` in the folder that holds that `artifacts/`, and stop tracking a file that is
+already tracked (`git -C <folder> rm --cached -- <file name>`). The user makes the fix. This skill
+never edits ignore rules.
 
 ## The deterministic layer
 

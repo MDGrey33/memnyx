@@ -16,6 +16,21 @@ Walks two surfaces:
      init; sync only ever offers to deploy `new` ones, never to overwrite
      a workspace copy that has diverged from source.
 
+A project's starters belong at its code root, the folder with its CLAUDE.md and
+.claude/. That is projects/<slug> (which may itself be a link to a repo), or, when
+projects/<slug> is a real folder with no CLAUDE.md and a link `src` to a repo
+elsewhere, that repo; the plan then shows them as projects/<slug>/src/... A project
+whose repo is missing is skipped: nothing is written for it, and the output says why
+and how to repair it. That includes a folder with notes but no CLAUDE.md, .git or
+.claude. The rest of the sync goes on, and a missing repo does not change the exit code. The same
+holds for a project whose link `src` leads to a folder with no CLAUDE.md either, and for
+a project's file or folder that cannot be read or written: it is named with the reason,
+and everything else goes on.
+
+The last line of the output names the projects where projects/<slug> is itself a link to a
+repo, if there are any, and the command that moves one to the other layout. It is
+information only.
+
 Bucket meanings:
     unchanged    workspace matches source
     update       workspace differs from source (locally edited or upstream changed)
@@ -56,6 +71,7 @@ if sys.version_info < (3, 10):
 import argparse
 import filecmp
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -66,7 +82,9 @@ from _common import (
     LOCAL_OVERLAY_SEED_REL,
     layer_symlink_refusal, base_is_layered,
     CLAUDE_MD_MEMORY_INCLUDE,
+    RepoMissingError, code_root,
 )
+from add_project import has_claude_md
 import launcher  # launcher.write_memnyx_sh regenerates the mmn shell launcher on apply
 import _hooks  # wires the compaction-safeguard hooks into settings.json
 import _allow  # adds newly shipped permission entries to settings.json
@@ -170,6 +188,45 @@ def registered_project_slugs(workspace: Path) -> list[str]:
     return sorted((data.get("projects") or {}).keys())
 
 
+def project_code_roots(
+    workspace: Path, problems: list[str]
+) -> tuple[dict[str, Path], list[RepoMissingError], list[str]]:
+    """The code root of each registered project by slug, an error for each project whose
+    repo is missing, and a text for each project whose src link leads to a folder with no
+    CLAUDE.md: that may not be its repo. A project with nothing at projects/<slug> is in
+    none; that is surfaced by /project-registry, not here. Here and below, `problems`
+    collects a line for each file or folder of a project that could not be read or written."""
+    roots: dict[str, Path] = {}
+    missing: list[RepoMissingError] = []
+    unclear: list[str] = []
+    for slug in registered_project_slugs(workspace):
+        project_dir = workspace / "projects" / slug
+        # A link that leads nowhere is not "nothing there": code_root reports it.
+        if not os.path.islink(project_dir) and not os.path.isdir(project_dir):
+            continue
+        try:
+            code = code_root(project_dir)
+        except RepoMissingError as error:
+            missing.append(error)
+            continue
+        except OSError as error:
+            problems.append(f"{project_dir}: {error}")
+            continue
+        try:
+            held_back = code != project_dir and not has_claude_md(code)
+        except OSError:
+            held_back = False  # cannot be opened: its files are named among the problems
+        if held_back:
+            unclear.append(
+                f"{project_dir}: its src link leads outside the project, to "
+                f"{os.path.realpath(code)}, and there is no CLAUDE.md there\n"
+                f"    Run: /setup-workspace add-project {slug} (it writes nothing and says how to go on)"
+            )
+        else:
+            roots[slug] = code
+    return roots, missing, unclear
+
+
 def _categorise(src: Path, dst: Path) -> str:
     in_src = src.is_file()
     in_dst = dst.is_file()
@@ -182,13 +239,16 @@ def _categorise(src: Path, dst: Path) -> str:
     return "missing"
 
 
-def build_starter_plan(workspace: Path, source: Path) -> dict:
-    """Walk starter files (workspace + per-registered-project).
+def build_starter_plan(
+    workspace: Path, source: Path, code_roots: dict[str, Path], problems: list[str]
+) -> dict:
+    """Walk starter files (workspace + each project in `code_roots`, at its code root).
 
     Returns {divergent, new, local_only, unchanged} lists of display paths
     (`<starter-class>/<dest-relpath>`, e.g. `workspace/.gitignore` or
-    `projects/foo/.claude/memory/MEMORY.md`) and a `sources` dict mapping
-    each display path to its absolute source Path. `divergent` mirrors
+    `projects/foo/.claude/memory/MEMORY.md`, or `projects/foo/src/.claude/...` when
+    the repo is elsewhere) and the dicts `sources` and `dests` mapping each display
+    path to its absolute source and destination Path. `divergent` mirrors
     the `update` bucket but is never actionable — starters are user-evolved.
     """
     divergent, new, local_only, unchanged = [], [], [], []
@@ -216,17 +276,19 @@ def build_starter_plan(workspace: Path, source: Path) -> dict:
 
     starters_project = source / STARTERS_PROJECT_DIR_REL
     if starters_project.is_dir():
-        for slug in registered_project_slugs(workspace):
+        for slug, code in code_roots.items():
             project_dir = workspace / "projects" / slug
-            if not project_dir.is_dir() and not project_dir.is_symlink():
-                continue  # project missing on disk; surfaced by /project-registry, not here
             for src_name, dst_relpath in PROJECT_STARTERS:
                 src_path = starters_project / src_name
-                dst_path = project_dir / dst_relpath
-                display = f"projects/{slug}/{dst_relpath}"
+                dst_path = code / dst_relpath
+                display = f"projects/{slug}/{dst_path.relative_to(project_dir)}"
                 sources[display] = src_path
                 dests[display] = dst_path
-                bucket = _categorise(src_path, dst_path)
+                try:
+                    bucket = _categorise(src_path, dst_path)
+                except OSError as error:
+                    problems.append(f"{display}: {error}")
+                    continue
                 if bucket == "new":
                     new.append(display)
                 elif bucket == "divergent":
@@ -246,8 +308,10 @@ def build_starter_plan(workspace: Path, source: Path) -> dict:
     }
 
 
-def claude_md_missing_memory_include(workspace: Path) -> list[Path]:
-    """Return CLAUDE.md paths (workspace + each registered project) that do not
+def claude_md_missing_memory_include(
+    workspace: Path, code_roots: dict[str, Path], problems: list[str]
+) -> list[Path]:
+    """Return CLAUDE.md paths (workspace + each project's code root) that do not
     reference `@.claude/memory/MEMORY.md`. Templates ship with this `@`-include so
     the MEMORY.md index auto-loads at session start; existing deployed CLAUDE.md
     files are user-evolved and never modified by sync — this surfaces drift as
@@ -255,17 +319,58 @@ def claude_md_missing_memory_include(workspace: Path) -> list[Path]:
     """
     missing: list[Path] = []
     candidates = [workspace / "CLAUDE.md"]
-    for slug in registered_project_slugs(workspace):
-        candidates.append(workspace / "projects" / slug / "CLAUDE.md")
+    candidates.extend(code / "CLAUDE.md" for code in code_roots.values())
     for cm in candidates:
-        if not cm.is_file():
-            continue
         try:
-            if CLAUDE_MD_MEMORY_INCLUDE not in cm.read_text(encoding="utf-8"):
+            if cm.is_file() and CLAUDE_MD_MEMORY_INCLUDE not in cm.read_text(encoding="utf-8"):
                 missing.append(cm)
-        except OSError:
-            continue
+        except (OSError, UnicodeDecodeError) as error:
+            if cm != candidates[0]:  # the workspace's own is for reconcile_claude_layers
+                problems.append(f"{cm.relative_to(workspace)}: {error}")
     return missing
+
+
+def print_missing_repos(missing: list[RepoMissingError]) -> None:
+    if not missing:
+        return
+    print()
+    print(f"== repo missing ({len(missing)}) — project skipped, nothing written for it ==")
+    for error in missing:
+        print(f"! {error}")
+        for line in error.advice().splitlines():
+            print(f"    {line}")
+
+
+def print_unclear(unclear: list[str]) -> None:
+    if not unclear:
+        return
+    print()
+    print(f"== src link unclear ({len(unclear)}) — project skipped, nothing written for it ==")
+    for text in unclear:
+        print(f"! {text}")
+
+
+def print_problems(problems: list[str]) -> None:
+    if not problems:
+        return
+    print()
+    print(f"== project files that could not be read or written ({len(problems)}) ==")
+    for problem in problems:
+        print(f"! {problem}")
+
+
+def print_older_layout(
+    workspace: Path, code_roots: dict[str, Path], *, after_section: bool = False
+) -> None:
+    """The last line: the projects where projects/<slug> is itself a link to a repo. With
+    `after_section`, a blank line keeps it apart from the section printed before it."""
+    links = [slug for slug in code_roots if (workspace / "projects" / slug).is_symlink()]
+    older = [slug for slug in links if os.path.isdir(workspace / "projects" / slug)]
+    if older:
+        if after_section:
+            print()
+        print(f"Optional: projects still in the older layout: {', '.join(older)}. "
+              f"To move one, start with: /setup-workspace migrate-project <slug> --dry-run")
 
 
 def print_claude_md_memory_advisory(missing: list[Path]) -> None:
@@ -425,6 +530,7 @@ def apply_paths(
     plan: dict,
     starter_plan: dict,
     paths: list[str],
+    problems: list[str],
 ) -> tuple[list[str], list[str], list[str]]:
     """Copy named paths from source to workspace.
 
@@ -455,12 +561,18 @@ def apply_paths(
         elif path in starter_eligible:
             src = starter_plan["sources"][path]
             dst = starter_plan["dests"][path]
-            reason = layer_symlink_refusal(dst)
-            if reason:
-                skipped.append(f"{path} (refused: {reason})")
+            try:
+                reason = layer_symlink_refusal(dst)
+                if reason:
+                    skipped.append(f"{path} (refused: {reason})")
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            except OSError as error:
+                if not path.startswith("projects/"):
+                    raise
+                problems.append(f"{path}: {error}")
                 continue
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
             applied.append(path)
             if _is_feedback_starter(path):
                 feedback_hints.append(path)
@@ -474,7 +586,14 @@ def apply_paths(
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Sync upstream-owned content from boilerplate source to workspace.",
+        description=(
+            "Sync upstream-owned content from boilerplate source to workspace.\n"
+            "Also adds starter files that are new, for the workspace and for each registered\n"
+            "project: in projects/<slug>, or in the repo its `src` link leads to. A project\n"
+            "whose repo is missing, or whose `src` link leads to a folder without a CLAUDE.md, is\n"
+            "skipped and named in the output, and so is a file of a project that cannot be read\n"
+            "or written."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--workspace", required=True, help="Workspace path.")
@@ -492,7 +611,9 @@ def main() -> None:
     workspace = resolve_workspace(args.workspace)
     source = resolve_source(args.source, workspace)
     plan = build_plan(workspace, source)
-    starter_plan = build_starter_plan(workspace, source)
+    problems: list[str] = []
+    code_roots, missing_repos, unclear = project_code_roots(workspace, problems)
+    starter_plan = build_starter_plan(workspace, source, code_roots, problems)
 
     if not args.apply and not args.apply_all:
         print_plan(workspace, source, plan, starter_plan)
@@ -509,14 +630,22 @@ def main() -> None:
         for action in _allow.sync_allow(workspace, source, apply=False) or ["nothing to add"]:
             print(f"  {action}")
         print()
-        print_claude_md_memory_advisory(claude_md_missing_memory_include(workspace))
+        missing_includes = claude_md_missing_memory_include(workspace, code_roots, problems)
+        print_missing_repos(missing_repos)
+        print_unclear(unclear)
+        print_problems(problems)
+        print_claude_md_memory_advisory(missing_includes)
+        after_section = bool(missing_repos or unclear or problems or missing_includes)
+        print_older_layout(workspace, code_roots, after_section=after_section)
         return
 
     if args.apply_all:
         targets = plan["update"] + plan["new"] + starter_plan["new"]
     else:
         targets = args.apply
-    applied, skipped, feedback_hints = apply_paths(workspace, source, plan, starter_plan, targets)
+    applied, skipped, feedback_hints = apply_paths(
+        workspace, source, plan, starter_plan, targets, problems
+    )
 
     # Regenerate the derived mmn launcher from the (possibly just-updated) template.
     # Derived artifact — always overwritten; profile wiring stays consent-gated (skill step 6).
@@ -528,7 +657,7 @@ def main() -> None:
     allow_actions = _allow.sync_allow(workspace, source, apply=True) if args.apply_all else []
     # --apply-all may have restored the @MEMORY include while rewriting the base, so
     # recompute the advisory off post-apply state, not the pre-apply snapshot above.
-    missing_includes = claude_md_missing_memory_include(workspace)
+    missing_includes = claude_md_missing_memory_include(workspace, code_roots, problems)
 
     print()
     print("=== sync apply ===")
@@ -558,6 +687,9 @@ def main() -> None:
         print(f"Skipped ({len(skipped)}):")
         for note in skipped:
             print(f"  · {note}")
+    print_missing_repos(missing_repos)
+    print_unclear(unclear)
+    print_problems(problems)
     if feedback_hints:
         print()
         print("Hint: the following feedback starter file(s) landed but your MEMORY.md")
@@ -567,6 +699,7 @@ def main() -> None:
             print(f"  · {display}")
     print_claude_md_memory_advisory(missing_includes)
     print()
+    print_older_layout(workspace, code_roots)
 
 
 if __name__ == "__main__":

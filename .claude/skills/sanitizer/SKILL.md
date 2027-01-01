@@ -20,11 +20,11 @@ You are the last gate before any skill, doc, memory file, or markdown leaves the
 
 **You never silently edit.** Detect → report → wait for approval → apply. Always.
 
-**Setup — resolve `<scope>` for the report path.** The skill's base directory is `<workspace>/.claude/skills/sanitizer/`; walk up three directory levels and check whether `<workspace>/.claude/.workspace` exists. If it does, look for the active session marker under `<workspace>/sessions/active/` and `<workspace>/projects/*/sessions/active/`, and match it to the **current session's identity** rather than taking whatever the glob returns. `<scope>` is `<workspace>` when the marker's `project_slug` is `workspace`, otherwise `<workspace>/projects/<project_slug>`.
+**Setup — resolve `<notes root>` for the report path.** The skill's base directory is `<workspace>/.claude/skills/sanitizer/`; walk up three directory levels and check whether `<workspace>/.claude/.workspace` exists. If it does, look for the active session marker under `<workspace>/sessions/active/` and `<workspace>/projects/*/sessions/active/`, and match it to the **current session's identity** rather than taking whatever the glob returns. The notes root is `<workspace>` when the marker's `project_slug` is `workspace`, otherwise `<workspace>/projects/<project_slug>`. Always write it out in full: cwd may be a repo.
 
-**A candidate is a marker whose `session_id` matches this session's** — recalled from context the way `bye` does it. A session with no marker of its own therefore has zero candidates, not one. Resolve `<scope>` only on exactly one candidate; on zero or several, leave it unresolved and use the `/tmp` fallback. Concurrent sessions are supported, so an unfiltered glob would happily return another project's marker and file this scan's findings under it — a headless pre-push run, which has no marker at all, is the easiest way to hit that.
+**A candidate is a marker whose `session_id` matches this session's** — recalled from context the way `bye` does it. A session with no marker of its own therefore has zero candidates, not one. Resolve `<notes root>` only on exactly one candidate; on zero or several, leave it unresolved and use the `/tmp` fallback. Concurrent sessions are supported, so an unfiltered glob would happily return another project's marker and file this scan's findings under its project — a headless pre-push run, which has no marker at all, is the easiest way to hit that.
 
-Unlike the skills that own a workspace, **never abort when this fails.** Resolution fails when there is no `.claude/.workspace` above the skill, or no identity-matched marker — not because of where the scanned path is; scope is resolved from the skill's own location, never from the target. A failed resolution only decides where the report goes; it never blocks the scan. The sanitizer is deliberately callable on any path, including a temp draft outside any workspace, which is how `contribute` invokes it. Scanning is the job; the report location is bookkeeping.
+Unlike the skills that own a workspace, **never abort when this fails.** Resolution fails when there is no `.claude/.workspace` above the skill, or no identity-matched marker — not because of where the scanned path is; the notes root is resolved from the skill's own location, never from the target. A failed resolution only decides where the report goes; it never blocks the scan. The sanitizer is deliberately callable on any path, including a temp draft outside any workspace, which is how `contribute` invokes it. Scanning is the job; the report location is bookkeeping.
 
 ## When to Use
 
@@ -112,7 +112,21 @@ For every input file:
    - PRIVATE_CONTEXT: denylist substring match (word-boundary), mode-gated; suppress matches listed in `allowlist-context.txt` (applies to the judgment pass too)
    - TONE: LLM pass on suspicious paragraphs (flagged words `stupid`, `hate`, `idiot`, `[company] is`, etc.) — or full-file pass when model is Sonnet+
 3. Collect findings: `{file, line, category, excerpt, suggested_replacement, confidence}`.
-4. Write a report to `<scope>/artifacts/sanitizer/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md`, with `<scope>` resolved in Setup above. Fall back to `/tmp/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md` only when `<scope>` did not resolve. Never write reports into `contributions/` — that directory is the `/contribute` → `/pull-contributions` staging queue, and a report is skill output, not a contribution.
+4. Write a report to `<notes root>/artifacts/sanitizer/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md`, with `<notes root>` resolved in Setup above. Fall back to `/tmp/sanitizer-report-<YYYY-MM-DD-HHMM>-<rand>.md` only when `<notes root>` did not resolve, or when the check below does not clear the folder. Never write reports into `contributions/` — that directory is the `/contribute` → `/pull-contributions` staging queue, and a report is skill output, not a contribution.
+
+   **First ask git whether the report would be ignored.** Create the folder (`umask 077`, `mkdir -p`), then ask from inside it, with a bare file name of the form above (any `<rand>` will do):
+
+   ```bash
+   LC_ALL=C env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_CEILING_DIRECTORIES git -C <folder> check-ignore -q -- <file name>
+   ```
+
+   - Exit 0: ignored. Write there.
+   - Exit 128 and a message that starts with `fatal: not a git repository (or any`: no repository holds the folder. Write there.
+   - Anything else: use the `/tmp` fallback. Exit 1 means not ignored, or already tracked; any other result means git could not tell. The same goes for a folder that cannot be created.
+
+   Keep the command as it is. A git hook sets the first three variables, and they point git at another repository. The fourth can keep git from finding the repository that holds the folder. `--no-index` hides a tracked file, and `-v` changes the exit code.
+
+   When this check sent the report to `/tmp`, say so in the report and, outside `--check` mode, in the summary. Name the folder and the fix: add the line `artifacts/sanitizer/` at the end of `<notes root>/.gitignore`, and stop tracking a report that is already tracked (`git -C <folder> rm --cached -- <file name>`). Leave the fix to the user.
 
    **Create the file from Bash (`umask 077`, `mktemp`), not the Write tool** — Write has no exclusive-create and lands 0644, so it satisfies none of the three properties and the threat goes unmitigated with nothing visibly failing. Be prescriptive here: a report may contain the very secrets the scan exists to protect, minute-granularity names collide between concurrent scans, and a predictable name in a world-writable `/tmp` lets a local process pre-create the path as a symlink and reroute the findings.
 5. Return report summary to the user: count per category, top 10 findings, path to full report. **In `--check` mode, return only the counts, the report path and the final `SANITIZER_VERDICT=` line, never a finding** (see `--check` Mode below).
@@ -248,8 +262,8 @@ Before any commit that publishes scanned content, re-run detect (`--check`) on t
 
 ## Output Conventions
 
-- Reports: `<scope>/artifacts/sanitizer/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md`, scope-resolved in Setup, with `/tmp/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md` as fallback when `<scope>` does not resolve. Created exclusively, mode `0600` (see Phase 1 step 4).
-- Never write findings content anywhere it could be shared, synced, or published — the findings themselves may contain the secrets you're trying to protect. `artifacts/` is gitignored at both workspace and project level, so the scoped path satisfies this. Note it is not necessarily inside the *scanned* tree — sibling layout puts the source repo outside the workspace, so scanning it still reports into the workspace. The `/tmp` fallback is the one location outside the scanned tree that is allowed, and only because it is machine-local and transient; it is a last resort for scans with no resolvable workspace (a temp draft, say), never a convenience.
+- Reports: `<notes root>/artifacts/sanitizer/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md`, resolved in Setup, with `/tmp/sanitizer-report-YYYY-MM-DD-HHMM-<rand>.md` as fallback when `<notes root>` does not resolve or git does not ignore the folder. Created exclusively, mode `0600` (see Phase 1 step 4).
+- Never write findings content anywhere it could be shared, synced, or published — the findings themselves may contain the secrets you're trying to protect. Do not assume that `artifacts/` is ignored: a user may track a project's notes in git. The check in Phase 1 step 4 decides. Note that the notes root is not necessarily inside the *scanned* tree — sibling layout puts the source repo outside the workspace, so scanning it still reports into the workspace. The `/tmp` fallback is the one location outside the scanned tree that is allowed, and only because it is machine-local and transient; it is a last resort for scans with no resolvable workspace (a temp draft, say) or a folder that git does not ignore, never a convenience.
 - `--check` mode prints per-category counts, the report path and the final `SANITIZER_VERDICT=` line to stdout, and no finding text; full details go to the report file.
 
 ## Examples

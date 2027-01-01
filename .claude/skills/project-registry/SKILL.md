@@ -4,7 +4,7 @@ description: Manage the workspace's project registry at `<workspace>/.claude/pro
 user_invocable: true
 args: |
   Pick a mode based on user intent:
-  - `add <slug> [description]` — register a new project. Auto-creates the registry on first call. Refuses on slug clash. The project must already exist at `<workspace>/projects/<slug>/` (real dir or symlink).
+  - `add <slug> [description]` — register a new project. Auto-creates the registry on first call. Refuses on slug clash. The folder `<workspace>/projects/<slug>/` must already exist (or be a link to a repo).
   - `remove <slug>` — unregister a project. Confirm with the user before removing. Does NOT delete files on disk.
   - `update <slug> <field> <value>` — update a single field on an existing project. Allowed fields: `description`.
   - `list` — show registered projects with their derived paths. Default action when no args.
@@ -28,13 +28,17 @@ This skill owns `<workspace>/.claude/projects-index.json`. Other skills read the
 }
 ```
 
-The project's path is **derived** by convention: `<workspace>/projects/<slug>/`. It's not stored in the registry. If a user wants the project's real dir to live elsewhere, they create a symlink at `<workspace>/projects/<slug>/` pointing at the real location — Memnyx sees the symlink path.
+The project's path is **derived** by convention: `<workspace>/projects/<slug>/`. It's not stored in the registry. This path is the project's notes root. Its code root is the same folder, unless the repo is linked (both terms are defined in `<workspace>/.claude/docs/agent-guardrails.md`).
+
+For a repo that lives elsewhere, use `/setup-workspace add-project <slug> --repo <path>`. It keeps the notes in `projects/<slug>/`, makes the link `projects/<slug>/src` to the repo, and registers the project. This is better than cloning a repo directly into `projects/<slug>`: the repo then holds no notes. A `projects/<slug>` that was itself made a link to a repo earlier keeps working; both roots are then that repo. `/setup-workspace migrate-project <slug>` can move its notes out of the repo.
+
+`mmn <slug>` starts Claude in the code root. A project whose repo is missing stays registered; `add-project`, `sync` and `mmn <slug>` say that it is missing and how to repair it. If a folder with notes and no `CLAUDE.md` has no repo elsewhere, `/setup-workspace add-project <slug> --plain` sets it up. Details are in `/setup-workspace`.
 
 Memnyx doesn't model "topic vs repo" distinctions in the registry. That's a conceptual framing for users (personal cross-cutting work vs team-shared codebase), but Memnyx treats every registered project identically. If you want the project committed to a remote, that's a normal git workflow — it has nothing to do with the registry.
 
 ## Workspace resolution
 
-The workspace is the user's current working directory (`cwd`). Per v2 design, the user always starts Claude from the workspace root, so `cwd/.claude/projects-index.json` is the registry path.
+The registry is `<workspace>/.claude/projects-index.json`. `scripts/registry.py` takes the current folder as the workspace, so always run it from the workspace root. A session started there is already in the right folder. After `mmn <slug>` the current folder is the project's code root: change to `<workspace>` first, or the script reads and writes a registry in the wrong place.
 
 If the registry doesn't exist, `add` creates it on first call with an empty `projects` map.
 
@@ -46,7 +50,7 @@ Register a new project.
 
 **Validation:**
 - `slug` matches `^[a-z][a-z0-9-]*$` (lowercase, hyphens; starts with a letter).
-- `<workspace>/projects/<slug>/` exists on the filesystem (real dir or symlink). The path is convention-derived, not user-supplied.
+- `<workspace>/projects/<slug>/` exists on the filesystem (a real folder, or a link to a repo). The path is convention-derived, not user-supplied.
 - `description` is optional; defaults to empty string.
 
 **Behavior:**
@@ -55,7 +59,7 @@ Register a new project.
 3. Add entry with a fresh `created` timestamp (ISO-8601, local TZ).
 4. Atomic write.
 
-**Hint on missing project dir:** if `<workspace>/projects/<slug>/` doesn't exist, refuse and tell the user to either run `/setup-workspace add-project` (which scaffolds it), `mkdir <workspace>/projects/<slug>` (for a fresh project), or `ln -s /path/to/real/repo <workspace>/projects/<slug>` (to point at an existing repo elsewhere).
+**Hint on missing project dir:** if `<workspace>/projects/<slug>/` doesn't exist, refuse and tell the user what to run. For a fresh project: `mkdir <workspace>/projects/<slug>`, then `/setup-workspace add-project <slug>`. For a repo that lives elsewhere: `/setup-workspace add-project <slug> --repo <path>`, which makes the folder itself.
 
 ### `remove <slug>`
 
@@ -79,7 +83,7 @@ Show registered projects as a table: `slug | path | description`. The path colum
 
 ## Implementation
 
-Action work is delegated to `scripts/registry.py`. Invoke as:
+Action work is delegated to `scripts/registry.py`. Invoke from the workspace root (see "Workspace resolution") as:
 
 ```
 python3 .claude/skills/project-registry/scripts/registry.py <action> [args...]

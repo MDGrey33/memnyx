@@ -25,19 +25,28 @@ You operate in one of two modes, dispatched by the first argument:
 
 ## Resolve scope (every mode)
 
-Before dispatching to a mode, locate the workspace and resolve scope from the active session marker.
+Before dispatching to a mode, locate the workspace and resolve scope from `/bye`'s context or the active session marker.
 
 The skill's base directory is `<workspace>/.claude/skills/lessons/`; resolve `<workspace>` by walking up three directory levels and validate that `<workspace>/.claude/.workspace` exists.
 
-Scan active markers from `<workspace>/sessions/active/*.md` and `<workspace>/projects/*/sessions/active/*.md`. Parse frontmatter (`project_slug`, `workstream_slug`, `session_id`).
+**Called by `/bye`** with `project_slug`, `session_id` and the path of the session file → use these and do not scan. `/bye` has promoted its marker already, so a marker still in an `active/` folder belongs to another session.
 
-- One match → scope is `<workspace>` if `project_slug = workspace`, else `<workspace>/projects/<project_slug>`.
+**Otherwise** scan active markers from `<workspace>/sessions/active/*.md` and `<workspace>/projects/*/sessions/active/*.md`. Parse frontmatter (`project_slug`, `workstream_slug`, `session_id`).
+
+- One match → take the scope from its `project_slug`. The marker is the session file.
 - >1 matches → ask the user which session this invocation is scoped to.
-- 0 matches → check whether `project_slug` and `session_id` were passed as context from `/bye`. If yes, derive scope from `project_slug` (`<workspace>` if `project_slug = workspace`, else `<workspace>/projects/<project_slug>`) and proceed. If no context was passed, surface as a bug and abort (manual invocation: ask the user for scope instead).
+- 0 matches → surface as a bug and abort (manual invocation: ask the user for scope instead; there is no session file then).
 
-Modes A and B use `<scope>` for input/output paths. Mode C is workspace-wide; the marker is read for scope-attribution decoration only.
+The scope gives two roots:
 
-`<scope>` is only ever the workspace root or a project directory — **a workstream is never a scope of its own.** Workspace-level and project-level workstreams both resolve to the scope containing them, `<workspace>` and `<workspace>/projects/<project_slug>` respectively; `workstream_slug` never routes input or output. A scan spans every workstream at its scope deliberately — cross-workstream recurrence is the signal clustering depends on.
+- **Notes root**: `<workspace>` if `project_slug = workspace`, else `<workspace>/projects/<project_slug>`. Session files and proposals are here.
+- **Code root**: found by the definition in the guardrails (`<workspace>/.claude/docs/agent-guardrails.md`; read it if its rule on the notes root and the code root is not in context). The lessons file is here.
+
+**If the code root is `<workspace>/projects/<project_slug>/src` and there is no `CLAUDE.md` in it**, the link may not lead to the project's repo. Write nothing there, and do what this skill says for a missing code root. But tell the user the real reason: `src` leads to a folder without a `CLAUDE.md`, and `/setup-workspace add-project <project_slug> --dry-run` prints the two ways to settle it.
+
+Mode A writes to the code root. Mode B reads and writes in the notes root, so it also works when the repo is missing. Mode C is workspace-wide; the marker is read for scope-attribution decoration only.
+
+The scope is only ever the workspace or a project — **a workstream is never a scope of its own.** Workspace-level and project-level workstreams both resolve to the scope containing them; `workstream_slug` never routes input or output. A scan spans every workstream at its scope deliberately — cross-workstream recurrence is the signal clustering depends on.
 
 ---
 
@@ -61,17 +70,20 @@ Lessons in capture mode come from:
    - `architecture` — structural decisions, design patterns
    - `tool-usage` — tips for tools, CLIs, MCP servers, frameworks
 
-3. **Append to lessons file**: Read `<scope>/.claude/memory/lessons-learned.md` with mtime capture, then append each lesson under the appropriate category section with this format:
+3. **Append to lessons file**: Read `<code root>/.claude/memory/lessons-learned.md` with mtime capture, then append each lesson under the appropriate category section with this format:
 
    ```markdown
    - **[YYYY-MM-DD]** Description of the lesson
    ```
 
-4. **Trigger skills-manager**: Invoke the `/skills-manager` skill to assess whether the lessons warrant updates to any skill files. Pass the lessons as context.
+   **If the code root is missing**, do not write a lessons file, and never create one in the notes root. Append the lessons, in the same format, to the session file under `## Lessons not written (repo missing)`. Tell the user the repo is missing, which lessons were not written, and the full path of the file that keeps them. If there is no session file, show the full text to the user instead. Either way, tell the user in one sentence to run `/lessons` with that text once the repo is back, or the `src` link is settled.
+
+4. **Trigger skills-manager**: Invoke the `/skills-manager` skill to assess whether the lessons warrant updates to any skill files. Pass the lessons and `project_slug` as context.
 
 5. **Report**:
    ```
    Lessons captured: [count]
+   Not written, repo missing: [count] → [full path of the session file]   (only if the code root is missing)
    Categories: [list]
    Skills review: [triggered / no changes needed]
    ```
@@ -82,7 +94,7 @@ Lessons in capture mode come from:
 
 Triggered by `/lessons scan` (no `--deep` flag).
 
-Input source: `<scope>/sessions/*.md` — markdown summaries written by `/bye`. (Working state lives at scope root, not under `.claude/memory/`.)
+Input source: `<notes root>/sessions/*.md` — markdown summaries written by `/bye`. (Working state lives in the notes root, not in the code root's `.claude/memory/`.)
 
 ### Steps
 
@@ -106,7 +118,7 @@ Input source: `<scope>/sessions/*.md` — markdown summaries written by `/bye`. 
    - **evidence:** <session-file refs, e.g. `session-2026-04-19_144813.md:L42`>
    ```
 
-5. **Write proposal file** to `<scope>/artifacts/lessons/lessons-scan-<YYYY-MM-DD>-default.md` (mtime-check on write), resolved as above — a workspace-scoped scan writes to `<workspace>/artifacts/lessons/`, a project-scoped scan to `<workspace>/projects/<project_slug>/artifacts/lessons/`. Output lands at the same scope the input was read from, whichever it is. Never `contributions/` — see Downstream skills.
+5. **Write proposal file** to `<notes root>/artifacts/lessons/lessons-scan-<YYYY-MM-DD>-default.md` (mtime-check on write), resolved as above — a workspace-scoped scan writes to `<workspace>/artifacts/lessons/`, a project-scoped scan to `<workspace>/projects/<project_slug>/artifacts/lessons/`. Output lands at the same scope the input was read from, whichever it is. Never `contributions/` — see Downstream skills.
    ```markdown
    # Lessons scan — default mode — <YYYY-MM-DD>
 
@@ -127,7 +139,7 @@ Input source: `<scope>/sessions/*.md` — markdown summaries written by `/bye`. 
    ```
    Scan mode: default
    Window: <N> files
-   Proposals written: <count> → <scope>/artifacts/lessons/lessons-scan-<date>-default.md
+   Proposals written: <count> → <notes root>/artifacts/lessons/lessons-scan-<date>-default.md
    Skills-manager: triggered
 
    Review the proposals. Any that generalise beyond this workspace can be staged
@@ -168,7 +180,7 @@ Transcripts live only here — never in the workspace. The harness names each di
    - **evidence:** `010cbd9d-adb5-4730-8121-64c158238a39.jsonl:L1247`
    ```
 
-5. **Write proposal file** to `<workspace>/artifacts/lessons/lessons-scan-<YYYY-MM-DD>-deep.md` (mtime-check on write; same structure as default-mode proposal, with `Mode: deep` and `Scope attribution: <workspace | projects/<slug> from marker>` in the header). Workspace root, not `<scope>` — this mode is workspace-wide by design, so its output belongs where its input does. Never `contributions/`.
+5. **Write proposal file** to `<workspace>/artifacts/lessons/lessons-scan-<YYYY-MM-DD>-deep.md` (mtime-check on write; same structure as default-mode proposal, with `Mode: deep` and `Scope attribution: <workspace | projects/<slug> from marker>` in the header). Always the workspace, not the project's notes root — this mode is workspace-wide by design, so its output belongs where its input does. Never `contributions/`.
 
 6. **Hand off to skills-manager** — same as default scan.
 

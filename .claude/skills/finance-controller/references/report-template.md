@@ -49,7 +49,7 @@ The audit run produces a report in this shape. Keep it scannable — the user sh
 - `R-MCP-n` — MCP change
 - `R-POL-n` — policy change
 
-IDs persist in `.claude/memory/finance-controller-log.md` so future audits can reference prior decisions.
+IDs persist in `<workspace>/.claude/memory/finance-controller-log.md` so future audits can reference prior decisions.
 
 ## Headline sentence patterns
 
