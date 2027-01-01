@@ -1247,8 +1247,9 @@ def test_what_the_output_says_about_the_backup(world):
     assert [out.index(part) for part in parts] == sorted(out.index(part) for part in parts)
 
     def compare() -> str:
-        return subprocess.run(command, shell=True, cwd=world.tmp, capture_output=True, text=True,
-                              env={**world.env({}), "LC_ALL": "C"}).stdout
+        out = subprocess.run(command, shell=True, cwd=world.tmp, capture_output=True, text=True,
+                             env={**world.env({}), "LC_ALL": "C"}).stdout
+        return out.replace("'", "")  # a newer diff quotes a path with a space
 
     assert compare() == f"Only in {world.project}: src\n"
     (world.project / "artifacts/report.md").write_text("REPORT\n")

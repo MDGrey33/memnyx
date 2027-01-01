@@ -11,13 +11,14 @@
 # never guesses. The folder is reported as its physical path (symlinks resolved),
 # the same form `mmn <slug>` uses for the folder it starts in.
 #
-# Every `$(cd … && pwd -P)` in this file is written `\cd … >/dev/null 2>&1`. The
-# backslash skips a `cd` alias (Omarchy aliases `cd` to zoxide's `zd`, which
-# prints an icon line and the path when given `--`), and the redirect drops
-# anything a `cd` function prints. Without both, the noise lands in the captured
-# path and the check after it fails silently: no hooks, or no project. The
-# `cd` into the project before launching is `\cd` too, so an alias cannot send
-# Claude to another folder (zoxide does not record that jump). A `cd`
+# Every `$(cd … && pwd -P)` in this file is written `unset -f cd …; \cd … >/dev/null
+# 2>&1`. The backslash skips a `cd` alias (Omarchy aliases `cd` to zoxide's `zd`,
+# which prints an icon line and the path when given `--`). `unset -f` takes away a
+# `cd` function, for that step only: it could print, or fail and return 0, and in
+# ksh93u+m one that prints makes the whole `$(…)` empty. Without both, the path is
+# wrong or empty, and the check after it fails silently: no hooks, or no project.
+# The `cd` into the project before launching is `\cd` too, so an alias cannot send
+# Claude to another folder (zoxide does not record that jump). There a `cd`
 # function still runs, so one that fails but returns 0 is not caught.
 #
 # This runs only once the file is being sourced. The line in your shell profile
@@ -41,8 +42,8 @@ fi
 _mmn_found=
 if [ -n "$_mmn_self" ]; then
   case "$_mmn_self" in
-    */*) _mmn_found=$(CDPATH= \cd -- "${_mmn_self%/*}/.." >/dev/null 2>&1 && pwd -P) ;;
-    *)   _mmn_found=$(CDPATH= \cd -- .. >/dev/null 2>&1 && pwd -P) ;;
+    */*) _mmn_found=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "${_mmn_self%/*}/.." >/dev/null 2>&1 && pwd -P) ;;
+    *)   _mmn_found=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- .. >/dev/null 2>&1 && pwd -P) ;;
   esac
 fi
 if [ -n "$_mmn_found" ] && [ -f "$_mmn_found/.claude/.workspace" ]; then
@@ -112,7 +113,7 @@ mmn() {
 _mmn_start_dir() (
   _mmn_project=$_mmn_ws/projects/$1
   _mmn_root=$(_mmn_code_root "$_mmn_project") || exit 1
-  if _mmn_real=$(CDPATH= \cd -- "$_mmn_root" >/dev/null 2>&1 && pwd -P); then
+  if _mmn_real=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$_mmn_root" >/dev/null 2>&1 && pwd -P); then
     printf '%s\n' "$_mmn_real"
   elif [ "$_mmn_root" = "$_mmn_project" ]; then
     echo "mmn: '$1' is not a registered project under $_mmn_ws/projects/" >&2
@@ -229,14 +230,14 @@ _mmn_link_target() (
 # or inside it? Compares the folders (-ef), not their names: a folder above may be a
 # link, and a file system may ignore letter case.
 _mmn_leads_inside() (
-  if ! _mmn_at=$(CDPATH= \cd -- "$1" >/dev/null 2>&1 && pwd -P); then
+  if ! _mmn_at=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$1" >/dev/null 2>&1 && pwd -P); then
     # It may not be entered. Follow the link by hand, and look from the folder above.
     _mmn_at=$1
     while [ -L "$_mmn_at" ]; do
       _mmn_at=$(_mmn_link_target "$_mmn_at")
       while [ "$_mmn_at" != "${_mmn_at%/}" ]; do _mmn_at=${_mmn_at%/}; done
     done
-    _mmn_at=$(CDPATH= \cd -- "${_mmn_at%/*}/" >/dev/null 2>&1 && pwd -P) || exit 1
+    _mmn_at=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "${_mmn_at%/*}/" >/dev/null 2>&1 && pwd -P) || exit 1
   fi
   while [ -n "$_mmn_at" ]; do
     if [ "$_mmn_at" -ef "$2" ]; then exit 0; fi
@@ -280,7 +281,7 @@ _mmn_run() {
   # The check is a plain text match for "statusLine", on purpose: it can only err
   # towards no gauge, never towards replacing a status line it failed to parse.
   if [ -n "$_mmn_tgt" ]; then _mmn_dest="$_mmn_tgt"; else _mmn_dest=$(pwd -P); fi
-  _mmn_wsp=$(CDPATH= \cd -- "$_mmn_ws" >/dev/null 2>&1 && pwd -P)
+  _mmn_wsp=$(unset -f cd 2>/dev/null || :; CDPATH= \cd -- "$_mmn_ws" >/dev/null 2>&1 && pwd -P)
   _mmn_hooks= _mmn_gauge= _mmn_kept=
   if [ -n "$_mmn_wsp" ] && [ "$_mmn_dest" != "$_mmn_wsp" ] \
       && [ -f "$_mmn_wsp/.claude/hooks/memnyx/compaction.sh" ]; then
