@@ -64,9 +64,12 @@ why. An inspect re-run that finds no previous plan for the repo there also looks
 `<workspace>/projects/*/artifacts/code-auditor/`, takes the most recent plan for that repo name,
 and names the file it used as the baseline, or says that none was found.
 
-**If the caller names an output directory, use it and skip the marker lookup.** A script that
-runs this skill unattended, inside a fence, names the only folder the run can write to. Say in
-the report that the caller chose the folder.
+**If the caller names an output directory, use it and skip the marker lookup**, as long as it is
+outside the repo under audit, or is in that repo's own `artifacts/` and you have confirmed that git
+ignores the path, the same safeguard as in the exception below. A script that runs this skill
+unattended, inside a fence, names the only folder the run can write to. Say in the report that the
+caller chose the folder. If the folder is inside the repo and fails that check, stop before auditing
+and tell the caller why, so it can name another folder.
 
 **If there is no workspace marker, this skill still runs.** Write to a stable per-user
 directory rather than a scratch one, and name the path in the report. Three things depend on
@@ -82,8 +85,9 @@ takes every later step of the same command with it, which presents as "no marker
 than as an error.
 
 *(One exception to "never write into the repo": when the repo under audit **is** the scoped
-project directory, artifacts land in its own `artifacts/`. Confirm that path is actually ignored
-before writing, and fall back to workspace scope if it is not — the rule forbids writing anything
+project directory, or the caller named a folder in the repo's own `artifacts/`, artifacts land
+there. Confirm that path is actually ignored before writing. If it is not, fall back to workspace
+scope, or for a caller-named folder stop as described above — the rule forbids writing anything
 the repo would commit, and a security report is the worst possible file to commit by accident.)*
 
 ## The deterministic layer
@@ -171,7 +175,8 @@ front of it. Tooling differs per language and per project, and a prescribed comm
   harness with a timeout — can leave processes running when a mutant or the harness is cut off, and
   system objects the program makes (shared memory, semaphores, a pasteboard) when a failing child
   skips its cleanup. Start each run in a process group of its own and end the group, not just its
-  first process (SIGTERM, then SIGKILL after a grace period, then wait). Before reporting, look: no
+  first process (SIGTERM, then SIGKILL after a grace period, then wait). A program on a pty has a
+  group of its own: end that one too. Before reporting, look: no
   process from the run's scratch path still alive — filter on the program's path, not the command
   line, which matches your own shell — and no system object the run made still held. Measured: one
   run left twelve processes spinning at full CPU for over an hour, and earlier runs left 17
