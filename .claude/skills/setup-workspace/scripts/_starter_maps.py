@@ -6,7 +6,8 @@ three scripts aligned so a new starter only needs to be added in one place.
 
 Each entry is (source_filename_under_starters_dir, destination_relpath_from_root).
 - WORKSPACE_STARTERS: copied at `init` time, rooted at the workspace.
-- PROJECT_STARTERS: copied at `add-project` time, rooted at the project dir.
+- PROJECT_STARTERS: copied at `add-project` time, rooted at the project's code root
+  (the project dir, or the repo its `src` link leads to).
 """
 
 WORKSPACE_STARTERS = [

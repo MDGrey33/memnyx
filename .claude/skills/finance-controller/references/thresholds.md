@@ -15,7 +15,7 @@ Optimize for cache-friendliness too: stable prefixes hit the 5-minute Anthropic 
 | 🟢 Green | ≤ 3,000 | Anthropic cookbook target for system prompts |
 | 🟡 Yellow | ≤ 5,000 | Still workable; audit on next cycle |
 | 🟠 Orange | ≤ 8,000 | Modern models over-trigger with this much steering |
-| 🔴 Red | > 8,000 | Degrades instruction adherence; move content to `.claude/memory/*.md` |
+| 🔴 Red | > 8,000 | Degrades instruction adherence; move content to `.claude/memory/*.md` in the folder of that CLAUDE.md |
 
 Tuning: recent Claude models are more proactive than older ones. Instructions that say "ALWAYS / CRITICAL / MUST" now cause over-triggering. Prefer "Use X when Y."
 
@@ -61,7 +61,7 @@ Based on the progressive disclosure research and community reports:
 | Severity | Connected MCPs | Rationale |
 |---|---|---|
 | 🟢 Green | ≤ 5 | Light manifest, fast startup |
-| 🟡 Yellow | 6 – 8 | Consider moving project-scoped MCPs to `.mcp.json` at the project root |
+| 🟡 Yellow | 6 – 8 | Consider moving project-scoped MCPs to `<code root>/.mcp.json` of the project that uses them (code root: see `<workspace>/.claude/docs/agent-guardrails.md`) |
 | 🟠 Orange | 9 – 12 | Audit and disable candidates |
 | 🔴 Red | > 12 | Manifest bloat likely exceeds several thousand tokens per session |
 

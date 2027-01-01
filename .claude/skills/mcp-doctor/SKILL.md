@@ -19,7 +19,7 @@ This skill has two modes:
 
 Use this when invoked by `/hello` or standalone without `--deep`.
 
-1. **Read `.mcp.json`** to get the list of configured local servers and their names.
+1. **Read `.mcp.json`** in the project root of this session (the workspace, or the project's code root) to get the list of configured local servers and their names.
 
 2. **Enumerate session tools**: Identify all `mcp__<server>__<tool>` tool names visible in the current session. Group them by server prefix (the part between `mcp__` and `__<tool>`).
 
@@ -58,7 +58,7 @@ Use this when invoked by `/hello` or standalone without `--deep`.
 
 Use this when a server is missing or broken and you need to diagnose why.
 
-1. **Read MCP configuration**: Read `.mcp.json` from the project root to discover all configured MCP servers, their transport type, and their setup details.
+1. **Read MCP configuration**: Read `.mcp.json` from the project root of this session (the workspace, or the project's code root) to discover all configured MCP servers, their transport type, and their setup details.
 
 2. **Classify each server**: For each entry in `.mcp.json`, determine the transport:
    - **stdio** — has `command` and `args` fields (e.g., cognee with a Python binary, playwright with `npx`)

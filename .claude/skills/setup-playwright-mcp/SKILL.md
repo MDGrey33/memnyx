@@ -24,7 +24,7 @@ Run a quick smoke test to confirm the package can be fetched and started:
 
 ## Step 3: Write `.mcp.json` Entry
 
-Merge the following entry into `.mcp.json` in the project root:
+Merge the following entry into `.mcp.json` in the project root of this session (the workspace, or the project's code root):
 
 ```json
 {
@@ -41,7 +41,7 @@ Merge the following entry into `.mcp.json` in the project root:
 
 ## Step 4: Ensure `.mcp.json` in `.gitignore`
 
-Check `.gitignore` for `.mcp.json`. If not already listed, add it. The file may contain secrets from other server configs and is machine-specific.
+Check `.gitignore` in the same folder for `.mcp.json`. If not already listed, add it. The file may contain secrets from other server configs and is machine-specific.
 
 ## Step 5: Verify
 

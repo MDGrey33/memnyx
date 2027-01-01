@@ -48,7 +48,7 @@ Input files under `<workspace>/collected/` may contain private Slack channel con
 
 3. **Load writing style**: Read the Writing Style section from `<workspace>/me/identity.md`. Apply it to all output. If no style is defined, default to clear and concise.
 
-4. **Load level identity anchor**: Read `.claude/docs/level-expectations.md` (project-scoped, shared reference).
+4. **Load level identity anchor**: Read `<workspace>/.claude/docs/level-expectations.md` (shared reference).
    - Extract the Identity Anchor for the member's level from the `## Identity anchors` table (one line). Used in the prep header alongside a link to the full file.
    - The local mirror is the contract — the skill does not fetch from any remote canonical at synthesis time.
    - If the file is missing, omit the identity anchor text and link from the header; log a `WARNING` via `/log` and continue.
@@ -127,7 +127,7 @@ Input files under `<workspace>/collected/` may contain private Slack channel con
    # 1:1 Prep: {Member Name}
    **Generated**: YYYY-MM-DD
    **Period**: YYYY-MM-DD to YYYY-MM-DD
-   **Level**: {Level} — {Identity Anchor} · [L&E](.claude/docs/level-expectations.md)
+   **Level**: {Level} — {Identity Anchor} · [L&E](<workspace>/.claude/docs/level-expectations.md)
    **Activity data**: {X}/{Y} dates covered ({list missing dates, if any})
 
    ## Completed Tasks & Achievements
@@ -156,7 +156,7 @@ Input files under `<workspace>/collected/` may contain private Slack channel con
    3. {Third}
    ```
 
-   If `Level:` is missing for the member or `.claude/docs/level-expectations.md` is not found, omit the identity anchor and link from the header — the rest of the prep stays useful.
+   If `Level:` is missing for the member or `<workspace>/.claude/docs/level-expectations.md` is not found, omit the identity anchor and link from the header — the rest of the prep stays useful.
 
 10. **Report to user** (skip if invoked by another agent):
     ```

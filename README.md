@@ -25,7 +25,7 @@ claude
 
 1. **Clone** to a path outside your workspace (sibling layout — see Skills Reference)
 2. **Init** — `/setup-workspace init --workspace <path>` deploys skills, generates the layered `CLAUDE.md` (base + optional fork overlay + native `CLAUDE.local.md`), bootstraps identity
-3. **Add projects** — `/setup-workspace add-project <slug>` from the workspace root
+3. **Add projects** — from the workspace root: `/setup-workspace add-project <slug> --repo <path>` for a repo you cloned elsewhere (recommended over cloning into `projects/<slug>`), or `mkdir projects/<slug>` and `/setup-workspace add-project <slug>` for a fresh project
 4. **Start working** — `/hello` to begin each session, `/bye` to end
 5. **Semantic memory (optional)** — `/setup-cognee` or `/setup-wikibase` for semantic retrieval, after the workspace is verified end-to-end. See `.claude/docs/memory-systems.md` to choose a backend.
 
@@ -40,7 +40,7 @@ Semantic memory (optional): markdown memory works with no extra setup. For seman
 
 | Skill | Trigger | Purpose |
 |-------|---------|---------|
-| `/setup-workspace` | Manual | (v2) Workspace lifecycle: `init` (first-time setup, deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [description]` (scaffolds a project under `<workspace>/projects/<slug>/`, registers it — includes `CLAUDE.md`, memory files, and `docs/architecture.md` + `docs/conventions.md`), `sync` (re-copies skills/agents/hook scripts from source clone, flags conflicts before overwrite; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release). |
+| `/setup-workspace` | Manual | (v2) Workspace lifecycle: `init` (first-time setup, deploys skills/agents/docs, generates `CLAUDE.md`), `add-project <slug> [description] [--repo <path> \| --plain]` (scaffolds a project under `<workspace>/projects/<slug>/`, with `--repo` linked to a repo elsewhere, registers it — includes `CLAUDE.md`, memory files, and `docs/architecture.md` + `docs/conventions.md`), `sync` (re-copies skills/agents/hook scripts from source clone, flags conflicts before overwrite; wires the compaction-safeguard hooks into `settings.json` and adds the permission entries new in this release). |
 | `/project-registry` | Auto (via `/setup-workspace`) or manual | (v2) Manage the workspace project registry — `add` / `remove` / `update` / `list`. Single mutation point; other skills read the index file directly. |
 | `/hello` | Manual | Start a new session — load context, check MCP health, recap last session |
 | `/bye` | Manual | End the session — summarize work, capture lessons, persist memory |
@@ -145,7 +145,7 @@ Three scopes keep knowledge organised by ownership:
 | Scope | Location | Purpose |
 |-------|----------|---------|
 | Personal | `<workspace>/me/` | Identity, team roster, brag log, growth notes |
-| Project | `<project>/.claude/memory/` + project root | Process knowledge, domain context, working state |
+| Project | `<code root>/.claude/memory/` + `<notes root>/` | Process knowledge, domain context, working state |
 | Contributions | `<workspace>/contributions/` | Generalised lessons staged for Memnyx |
 
 ### Personal workspace (`<workspace>/me/`)
@@ -162,18 +162,24 @@ Bootstrapped by `/setup-workspace init`, built up organically by `/bye`. Not in 
 
 ### Project layout
 
-Working state and skill outputs sit at the **project root** (gitignored). Committed knowledge lives under `.claude/`.
+Every project has two roots:
+
+- **Notes root:** always `<workspace>/projects/<slug>`. Working state and skill outputs go here.
+- **Code root:** holds the project's `CLAUDE.md`, `.claude/` and the code. Committed knowledge lives here.
+
+They are the same folder for a project made in `projects/<slug>`; the notes are then gitignored. With `add-project <slug> --repo <path>`, the code root is the repo that the link `projects/<slug>/src` leads to, and the repo holds no notes. A `projects/<slug>` that is itself a link to a repo keeps working: both roots are that repo.
 
 ```text
-<project root>/
+<notes root>/
 ├── workstreams/           # Per-topic working context (gitignored)
 ├── sessions/active/       # Active session markers (gitignored)
 ├── sessions/              # Closed session narratives (gitignored)
 ├── collected/             # Raw collection outputs from skills (gitignored)
 ├── artifacts/             # Synthesised skill outputs (gitignored)
-└── contributions/         # Staged Memnyx contributions (gitignored)
+├── contributions/         # Staged Memnyx contributions (gitignored)
+└── src                    # Link to the repo, only with --repo
 
-.claude/
+<code root>/.claude/
 ├── memory/
 │   ├── MEMORY.md              # Stable patterns, key decisions (always loaded)
 │   ├── lessons-learned.md     # Raw lessons inbox (always loaded)
@@ -186,6 +192,30 @@ Working state and skill outputs sit at the **project root** (gitignored). Commit
 
 **Markdown** is the primary store — always available, fast, deterministic.
 **The semantic backend** (cognee or Wikibase, whichever you set up) is the optional enrichment layer — semantic search across accumulated knowledge. Skills degrade gracefully if none is configured. See `.claude/docs/memory-systems.md` to choose.
+
+### Tracking a project's notes in git
+
+The workspace's `.gitignore` ignores all of `projects/`. To track the notes of one project made with `--repo` in the workspace's own git repository, add this at the end of that file, with your slug for `<slug>`:
+
+```gitignore
+!/projects/
+/projects/*
+
+!/projects/<slug>/
+!/projects/<slug>/**/
+/projects/<slug>/src
+/projects/<slug>/artifacts/sanitizer/
+/projects/<slug>/artifacts/code-auditor/
+/projects/<slug>/artifacts/content-campaign/
+/projects/<slug>/artifacts/security-snapshot/
+```
+
+- Git cannot re-include anything below an ignored folder. So the first two lines open `projects/` and ignore each project in it instead. Every other project stays ignored.
+- The `**/` line is needed because rules such as `artifacts/` match at any depth.
+- `src` has no slash at the end: a rule with a slash does not match a link.
+- The last four folders hold reports that can quote secrets or unpublished text. Keep them ignored.
+- Git then tracks everything else in the notes folder too, such as session files and the hazards file of `/scribe` in `artifacts/scribe/`. These may hold private text. To ignore a folder, add a line for it like the last four.
+- For another project, repeat only the lines after the empty line.
 
 ### How memory loads
 
@@ -204,7 +234,7 @@ Memnyx never redirects, wraps, or overrides the harness auto-memory. Two paralle
 Claude Code can replace the earlier part of a conversation with a summary at any time. Two things keep work from being lost when it does:
 
 - **A habit** (in `agent-guardrails.md`): decisions, open questions and anything waiting on someone go into the workstream ledger in the turn they arise, so the files, not the conversation, carry the session.
-- **Hooks**, wired into `.claude/settings.json` by `/setup-workspace init` and `sync` (scripts in `.claude/hooks/memnyx/`): before compaction, they tell the summary what to keep and list this session's marker and ledger; after it, they save the summary under `artifacts/compaction-safeguard/log/` for review; on resume, they point the agent back at the marker and ledger. `/hello` records Claude Code's session id in the marker so the hooks can pick this session's marker out of several active ones. A status-line gauge shows how full the context is, installed only if no settings scope (workspace, local, or the user's `settings.json` in `$CLAUDE_CONFIG_DIR`, default `~/.claude`) has a status line already. Hook commands use `$CLAUDE_PROJECT_DIR`, so a committed `settings.json` works on every machine.
+- **Hooks**, wired into `.claude/settings.json` by `/setup-workspace init` and `sync` (scripts in `.claude/hooks/memnyx/`): before compaction, they tell the summary what to keep and list this session's marker and ledger; after it, they save the summary under `<workspace>/artifacts/compaction-safeguard/log/` for review; on resume, they point the agent back at the marker and ledger. `/hello` records Claude Code's session id in the marker so the hooks can pick this session's marker out of several active ones. A status-line gauge shows how full the context is, installed only if no settings scope (workspace, local, or the user's `settings.json` in `$CLAUDE_CONFIG_DIR`, default `~/.claude`) has a status line already. Hook commands use `$CLAUDE_PROJECT_DIR`, so a committed `settings.json` works on every machine.
 - **Limit:** Claude Code loads the workspace's `settings.json` only when it starts at the workspace root itself. A session started in a subfolder or in a project's own clone has no hooks, gauge or compaction log, unless the hooks are passed in with `--settings`. The habit still applies.
 
 ### Team & leadership features

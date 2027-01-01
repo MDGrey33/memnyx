@@ -5,7 +5,7 @@ user_invocable: true
 args: |
   Pick a mode based on user intent:
   - `init --workspace <path> [--source <path>] [--dry-run]` — first-time workspace setup. Run from inside the cloned boilerplate folder; pass `--workspace` to point at the target. `--source` defaults to cwd when cwd is a v2 boilerplate; pass it explicitly only when running from elsewhere. `--dry-run` previews what would be created/skipped without writing anything.
-  - `add-project <slug> [description]` — scaffold a project under `<workspace>/projects/<slug>/` and register it via `/project-registry add`. Run from the workspace root.
+  - `add-project <slug> [description] [--repo <path> | --plain] [--dry-run]` — scaffold a project under `<workspace>/projects/<slug>/` and register it via `/project-registry add`. `--repo` is for a repo that lives elsewhere: the notes stay in the workspace. `--plain` says that the project has no repo elsewhere, although its folder has no `CLAUDE.md` and holds notes, or a link `src` to a folder without a `CLAUDE.md`. Run from the workspace root.
   - `sync` — pull upstream skill/agent updates from source. Diff-detects local changes and asks before overwriting.
 ---
 
@@ -112,35 +112,50 @@ python3 .claude/skills/setup-workspace/scripts/launcher.py --workspace <path> --
 
 `--profile` overrides shell-based detection — use it when the user's setup differs (e.g. macOS login bash that reads `~/.bash_profile`, not `~/.bashrc`). Run with `--dry-run` first to preview the exact profile edit.
 
-## `add-project <slug> [description]`
+## `add-project <slug> [description] [--repo <path> | --plain]`
 
 Scaffold a project under `<workspace>/projects/<slug>/` and register it via `/project-registry add`.
+
+A project has a notes root and a code root, as defined in `<workspace>/.claude/docs/agent-guardrails.md`. The notes root is always `<workspace>/projects/<slug>`. The code root holds `CLAUDE.md`, `.claude/` and the code. It is the same folder, or, with `--repo`, the repo that the link `projects/<slug>/src` leads to.
 
 ### Inputs
 
 - `<slug>` — required. Lowercase + hyphens; must start with a letter. Same shape as `/project-registry add`.
 - `<description>` — optional one-line. Stored on the registry entry and substituted into the project's `CLAUDE.md`.
+- `--repo <path>` — the project's repo, when it lives elsewhere. Makes `projects/<slug>` a real folder for the notes, with a link `src` to the repo. The repo gets the starter files and `CLAUDE.md`, but no notes folders and no ignore rules. Later runs need no `--repo`, except on a computer where the link is not there yet or leads nowhere: `--repo` makes it again. If the link leads to a folder without a `CLAUDE.md`, a run with neither option writes nothing, says where the link leads and offers both. Refused when `projects/<slug>` is itself a link or already holds a project of its own (`CLAUDE.md`, `.claude` or `.git`).
+- `--plain` — the project has no repo elsewhere, although `projects/<slug>` has no `CLAUDE.md` and holds notes, or a link `src` to a folder without a `CLAUDE.md`. Nothing is written where `src` leads. Cannot be combined with `--repo`.
 
 ### Prerequisites
 
 - `cwd = workspace`. The user is at the workspace root.
-- `<workspace>/projects/<slug>/` already exists. `add-project` does NOT create the project root — the user creates it first, either as a fresh dir or as a symlink to an existing repo:
+- **Fresh project, all in one folder:** the user creates the folder first.
   ```
-  mkdir <workspace>/projects/<slug>                       # fresh project
-  ln -s /path/to/repo <workspace>/projects/<slug>         # symlink existing
+  mkdir <workspace>/projects/<slug>
+  /setup-workspace add-project <slug>
   ```
-  Keeps Memnyx out of physical placement decisions.
+- **The project has a repo:** the user clones it outside the workspace. `add-project` creates `projects/<slug>` and the link.
+  ```
+  /setup-workspace add-project <slug> --repo /path/to/repo
+  ```
+  Recommend this over cloning a repo directly into `projects/<slug>`. The notes then stay out of the repo, and removing the clone does not remove them.
+- **`projects/<slug>` is itself a link to a repo, made earlier:** this keeps working, without `--repo`. Both roots are that repo, so the notes are in the repo, ignored by git. If the link was deleted, make it again with `ln -s <repo> <workspace>/projects/<slug>`, not with `--repo`, which would leave the old notes behind in the repo.
+
+### When the repo is missing
+
+The repo counts as missing when the link to it leads nowhere, or when `projects/<slug>` holds notes but no `CLAUDE.md`, `.git` or `.claude`, and no link to a repo (a second computer, for example). A folder with a `CLAUDE.md` of its own is always a plain project.
+
+When the repo is missing, `add-project` writes nothing and prints why and how to repair it: usually clone the repo and run `add-project <slug> --repo <path>`, or use `--plain` if there is no repo elsewhere. Pass those lines on to the user as printed. `sync` skips such a project, says so, and goes on with the rest. `mmn <slug>` refuses to start.
 
 ### Dry run
 
-Pass `--dry-run` to preview what would be created/skipped/patched without writing anything. Particularly useful when the project dir is a symlink to an existing repo: confirms whether an existing `CLAUDE.md` or `.gitignore` would be preserved (or surgically patched) as-is, and which gitignore patterns would be appended.
+Pass `--dry-run` to preview what would be created/skipped/patched without writing anything. Particularly useful with an existing repo: confirms whether its `CLAUDE.md` would be preserved as-is or surgically patched, and, when the notes are in the repo, which gitignore patterns would be appended.
 
 ### Behavior
 
 The action is **idempotent**. Re-running is safe:
 - Existing starter files (`MEMORY.md`, `lessons-learned.md`, `project-context.md`, `settings.json`) are preserved — never overwritten.
-- A pre-existing `CLAUDE.md` (typical when symlinking to a real repo that already has its own) is never regenerated or overwritten. If it already has the `@.claude/memory/MEMORY.md` include, it's left untouched. If not, the `## Memory` section is surgically appended from the template — the rest of the file is preserved verbatim. Re-running is safe: the include-marker check means the section is never appended twice.
-- `.gitignore` is created fresh if missing, or appended in-place with only the patterns it lacks (line-by-line check).
+- A pre-existing `CLAUDE.md` (typical for an existing repo that already has its own) is never regenerated or overwritten. If it already has the `@.claude/memory/MEMORY.md` include, it's left untouched. If not, the `## Memory` section is surgically appended from the template — the rest of the file is preserved verbatim. Re-running is safe: the include-marker check means the section is never appended twice.
+- `.gitignore` is created fresh if missing, or appended in-place with only the patterns it lacks (line-by-line check). With the repo elsewhere it is not touched: the notes are not in the repo.
 - `/project-registry add` is skipped when the slug is already registered.
 
 ### Steps
@@ -148,18 +163,20 @@ The action is **idempotent**. Re-running is safe:
 1. **Pre-flight checks:**
    - cwd looks like a v2 workspace (has `.claude/skills/setup-workspace/`).
    - slug matches `^[a-z][a-z0-9-]*$`.
-   - `<workspace>/projects/<slug>/` exists (real dir or symlink).
-2. **Create directories at the project root:** `workstreams/`, `sessions/active/`, `artifacts/`, `.claude/memory/`. Skip if exists.
-3. **Write starter files** (skip if exists):
+   - `<workspace>/projects/<slug>/` exists, or `--repo` names an existing folder.
+   - The repo is not missing (without `--repo` or `--plain`).
+   - Without `--repo` or `--plain`: a `src` link does not lead to a folder without a `CLAUDE.md`.
+2. **Create directories** (skip if exists): `workstreams/`, `sessions/active/`, `artifacts/` in the notes root, `.claude/memory/` in the code root. With `--repo`, first the project folder and its `src` link.
+3. **Write starter files** in the code root (skip if exists):
    - `.claude/memory/MEMORY.md` — empty header.
    - `.claude/memory/lessons-learned.md` — empty header.
    - `.claude/memory/project-context.md` — project-level domain context template (user fills in: business domain, users, constraints, what "done" looks like).
    - `.claude/settings.json` — empty `{}`. Project-level allowlists evolve here as the project's needs surface; user-specific layers go into `settings.local.json` (gitignored).
-4. **Generate or patch `CLAUDE.md`** from `templates/project-CLAUDE.md.tmpl` with `{{project_name}}` and `{{description}}` substituted.
+4. **Generate or patch `CLAUDE.md`** in the code root from `templates/project-CLAUDE.md.tmpl` with `{{project_name}}` and `{{description}}` substituted.
    - No existing file → generate the full template.
    - Existing file, already has `@.claude/memory/MEMORY.md` → skip, untouched.
    - Existing file, missing the include → surgically append just the template's `## Memory` section (extracted up to its next heading) to the end of the file. Everything already in the file is preserved verbatim.
-5. **Update `.gitignore`** at the project root: append `workstreams/`, `sessions/`, `collected/`, `artifacts/`, `contributions/`. Idempotent — line-by-line check; only missing patterns are added.
+5. **Update `.gitignore`** in the project folder, unless the repo is elsewhere: append `workstreams/`, `sessions/`, `collected/`, `artifacts/`, `contributions/`. Idempotent — line-by-line check; only missing patterns are added.
 6. **Register via `/project-registry add`** — the registry receives `<slug> [description]`. Skipped when the slug is already registered.
 7. **Print summary:** what was created, what was patched, what was skipped.
 
@@ -172,7 +189,7 @@ These dirs are created by their owning skills on first use (mirrors the `init` p
 The add-project action is delegated to `scripts/add_project.py`:
 
 ```
-python3 .claude/skills/setup-workspace/scripts/add_project.py <slug> [description] [--dry-run]
+python3 .claude/skills/setup-workspace/scripts/add_project.py <slug> [description] [--repo <path> | --plain] [--dry-run]
 ```
 
 The script handles validation, idempotent scaffolding, template substitution, and the registry call. Output goes to stdout in human-readable form.
@@ -195,7 +212,7 @@ After the user pulls upstream changes into the source clone (e.g., `cd ~/src/mem
 Walks three surfaces and reports them in separate sections:
 
 1. **Upstream-owned content** — `.claude/skills/**`, `.claude/agents/**`, `.claude/hooks/memnyx/**`, `.claude/docs/agent-guardrails.md`. Bucketed as `unchanged`, `update`, `new`, `local-only`. `update` and `new` are actionable; `local-only` is never touched.
-2. **Starter files** — `templates/starters/workspace/**` mapped to workspace paths plus, for each registered project, `templates/starters/project/**` mapped to the project's paths. Bucketed the same way but the `update` bucket is **suppressed** — it surfaces as `divergent` (informational only). Starters are user-evolved after init; sync never offers to overwrite a workspace copy that has diverged.
+2. **Starter files** — `templates/starters/workspace/**` mapped to workspace paths plus, for each registered project, `templates/starters/project/**` mapped to paths in the project's code root. A project whose repo is missing, or whose `src` link leads to a folder without a `CLAUDE.md`, is skipped and reported. Bucketed the same way but the `update` bucket is **suppressed** — it surfaces as `divergent` (informational only). Starters are user-evolved after init; sync never offers to overwrite a workspace copy that has diverged.
 3. **CLAUDE.md layers** (reconciled only on `--apply-all`) — the base `CLAUDE.md` is regenerated from its template and the `CLAUDE.fork.md` overlay from the fork's overlay source (repo-root `<source>/CLAUDE.fork.md` preferred, bootstrap stub as fallback); both are upstream-/fork-owned. `CLAUDE.local.md` is seeded only if missing and never overwritten (user-owned). Two guards hold all three layers: if the source's git origin can't be classified (canonical vs fork), or the base is a legacy monolith lacking the `## Layered overlays` marker, the layers are left untouched.
 4. **Compaction-safeguard hooks in `settings.json`** (applied only on `--apply-all`; the report lists the planned changes) — the same narrow wiring as init: Memnyx-owned hook entries added and their duplicates removed, `statusLine` only if no scope has one, nothing else touched. This is how a workspace set up before the safeguard gets it.
 5. **Permissions in `settings.json`** (applied only on `--apply-all`; the report lists every entry it would add) — allow entries new in this release are added, retired ones found in the workspace are reported with the reason and never removed (see *Behavior*).
@@ -242,13 +259,13 @@ Default mode (no `--apply` flags) prints the plan only; apply mode also regenera
 `init` and `sync` write `<workspace>/shell/memnyx.sh` and — with explicit consent — wire it into the user's shell profile via an idempotent managed block. It defines one command, `mmn`, for engineers who prefer launching from a project clone over the workspace root:
 
 - `mmn` — launch Claude in the current folder with `--add-dir <workspace>`, so the workspace's skills load.
-- `mmn <slug>` — cd to the **real clone** of the registered project `<slug>` (resolving the `projects/<slug>` symlink via `cd` + `pwd -P`), then launch. The project's own `.mcp.json`/settings load; an unrecognised slug is refused, not guessed.
+- `mmn <slug>` — cd to the **real path of the code root** of project `<slug>`, then launch. That is the repo behind `projects/<slug>/src`, or `projects/<slug>` itself (resolved, if it is a link to a repo). The project's own `.mcp.json`/settings load; an unrecognised slug is refused, not guessed. So is a project whose repo is missing, with the way to repair it.
 
 Before launching, `mmn` prints a banner showing the directory it will `cd` into and the exact command it runs (the `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir …` line) — no hidden behaviour. Colour is used only on a TTY.
 
 **Compaction-safeguard hooks.** Claude Code loads the workspace's `settings.json`, where the hooks are wired, only when it starts at the workspace root itself, not in a subfolder and not in a project's clone (observed on Claude Code 2.1.330). So when `mmn` launches anywhere else and `.claude/hooks/memnyx/compaction.sh` exists, it adds the same three hooks with `--settings`. Hooks given that way are added to the folder's own hooks, not swapped in for them. Their commands name `$MEMNYX_WORKSPACE` rather than a path, so nothing machine-specific is passed. The context gauge (`.claude/hooks/memnyx/statusline.sh`) comes along in the same `--settings`, but only when no status line is set in the user's settings (`$CLAUDE_CONFIG_DIR`, default `~/.claude`) or the folder's own `settings.json` / `settings.local.json`: a status line is one setting, and one given with `--settings` would replace theirs (the same "set only if none" rule `init` and `sync` follow). The check is a plain text match for `"statusLine"`, so it can only err towards no gauge. At the workspace root it adds nothing, so the hooks never fire twice. The banner says when the hooks and the gauge were added, and which file's status line was kept.
 
-This is the *supported secondary launch flow* in `docs/v2-design-principles.md`: `/hello` binds such a session by matching `realpath(cwd)` to a registered project. `memnyx.sh` is POSIX-safe (sh, dash, ksh, bash, zsh), derived and per machine — never hand-edit it, never commit it; change `templates/memnyx.sh.tmpl` instead (tests: `scripts/test_launcher.py`). It exports `MEMNYX_WORKSPACE` as the folder the file actually sits in — bash, zsh and ksh93 can tell where a sourced file lives, and the folder counts only if it holds `.claude/.workspace` — so a copied or moved workspace, or a launcher pulled in from another machine's checkout, finds its own folder instead of the path baked in at generation. A symlink to the file counts as wherever the link sits. dash, mksh and pdksh cannot tell, so they use the baked path. This only helps once the file is sourced: the profile's managed block holds the absolute path of `memnyx.sh`, so after moving a workspace re-run the wiring (`launcher.py --wire-profile`), or the shell skips the file and `mmn` is not found. For a workspace shared through git the file is not shared (it is ignored): each machine regenerates it with `/setup-workspace sync`. If the workspace folder is gone, `mmn <slug>` refuses and names the folder (`/setup-workspace sync` regenerates the file), while plain `mmn` and flag forms warn and still launch in the current folder. The launcher also scopes `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` to the command, so the workspace `CLAUDE.md` loads via `--add-dir` without affecting other `claude` invocations.
+This is the *supported secondary launch flow* in `docs/v2-design-principles.md`: `/hello` binds such a session by matching the real path of cwd to the roots of the registered projects. `memnyx.sh` is POSIX-safe (sh, dash, ksh, bash, zsh), derived and per machine — never hand-edit it, never commit it; change `templates/memnyx.sh.tmpl` instead (tests: `scripts/test_launcher.py`). It exports `MEMNYX_WORKSPACE` as the folder the file actually sits in — bash, zsh and ksh93 can tell where a sourced file lives, and the folder counts only if it holds `.claude/.workspace` — so a copied or moved workspace, or a launcher pulled in from another machine's checkout, finds its own folder instead of the path baked in at generation. A symlink to the file counts as wherever the link sits. dash, mksh and pdksh cannot tell, so they use the baked path. This only helps once the file is sourced: the profile's managed block holds the absolute path of `memnyx.sh`, so after moving a workspace re-run the wiring (`launcher.py --wire-profile`), or the shell skips the file and `mmn` is not found. For a workspace shared through git the file is not shared (it is ignored): each machine regenerates it with `/setup-workspace sync`. If the workspace folder is gone, `mmn <slug>` refuses and names the folder (`/setup-workspace sync` regenerates the file), while plain `mmn` and flag forms warn and still launch in the current folder. The launcher also scopes `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` to the command, so the workspace `CLAUDE.md` loads via `--add-dir` without affecting other `claude` invocations.
 
 ## Important rules
 
