@@ -32,6 +32,17 @@ script from a non-existent URL and carried environment-specific content unfit fo
 Memnyx. If you deployed it before, delete the leftover directory as
 above.
 
+## `mmn <slug>` says that the repo is missing
+
+`mmn <slug>` used to start in any folder `projects/<slug>`. Now it stops if the folder holds
+notes folders (such as `workstreams/`) but no `CLAUDE.md`, `.claude` or `.git`, and no link `src`
+to a repo. `sync` skips such a project. From the workspace root, run one of these once:
+
+- The project has a repo elsewhere: `/setup-workspace add-project <slug> --repo <path>`.
+- It has none (you made the folder by hand, say): `/setup-workspace add-project <slug> --plain`.
+  This adds `CLAUDE.md`, the starter files and a `.gitignore` that ignores the notes folders, and
+  registers the project.
+
 ## Two layouts for a project with a repo elsewhere
 
 | Layout | `projects/<slug>` | Where the notes are |
